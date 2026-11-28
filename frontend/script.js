@@ -6,6 +6,9 @@
 
 let recognition = null;
 let listening = false;
+let askRecognition = null;
+let askListening = false;
+let askHighlightTimer = null;
 let transcript = "";
 let lastNotes = null;
 let segments = [];
@@ -330,9 +333,58 @@ function renderSegmentView() {
             "No timestamped segments yet. Use the microphone or upload an audio file.";
         return;
     }
-    view.innerHTML = segments.map(seg =>
-        `<div class="seg-line"><span class="seg-time">[${escapeHTML(formatTime(seg.start_sec))}]</span>\u00a0${escapeHTML(seg.text)}</div>`
+    view.innerHTML = segments.map((seg, idx) =>
+        `<div class="seg-line" data-index="${idx}" data-start-sec="${seg.start_sec ?? ""}"><span class="seg-time">[${escapeHTML(formatTime(seg.start_sec))}]</span>\u00a0${escapeHTML(seg.text)}</div>`
     ).join("");
+}
+
+function jumpToSegment(startSec, snippet = "") {
+    showSegmentView();
+
+    const view = $("segmentView");
+    if (!view || !segments || segments.length === 0) return;
+
+    const lines = Array.from(view.querySelectorAll(".seg-line"));
+    if (lines.length === 0) return;
+
+    const needle = String(snippet || "").trim().toLowerCase();
+    let bestIdx = -1;
+    let bestDiff = Infinity;
+
+    segments.forEach((seg, idx) => {
+        if (seg.start_sec == null) return;
+        const diff = Math.abs(Number(seg.start_sec) - Number(startSec));
+        const matchesSnippet = needle && String(seg.text || "").toLowerCase().includes(needle);
+        if (
+            diff < bestDiff ||
+            (diff === bestDiff && matchesSnippet)
+        ) {
+            bestDiff = diff;
+            bestIdx = idx;
+        }
+    });
+
+    if (bestIdx === -1 && needle) {
+        bestIdx = segments.findIndex(seg =>
+            String(seg.text || "").toLowerCase().includes(needle)
+        );
+    }
+    if (bestIdx === -1) bestIdx = 0;
+
+    const target = lines[bestIdx];
+    if (!target) return;
+
+    lines.forEach(line => line.classList.remove("seg-highlight"));
+    target.classList.add("seg-highlight");
+    target.scrollIntoView({ behavior: "smooth", block: "center" });
+
+    if (askHighlightTimer) {
+        clearTimeout(askHighlightTimer);
+    }
+    askHighlightTimer = setTimeout(() => {
+        target.classList.remove("seg-highlight");
+        askHighlightTimer = null;
+    }, 2500);
 }
 
 function showSegmentView() {
@@ -643,6 +695,130 @@ function toggleAnswer(button) {
    ASK YOUR LECTURE
    ========================================== */
 
+function toggleAskMic() {
+    if (askListening) {
+        stopAskMic();
+        return;
+    }
+
+    const SpeechRecognition =
+        window.SpeechRecognition ||
+        window.webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+        setStatus(
+            "Speech recognition is not supported. Please use Google Chrome.",
+            true
+        );
+        return;
+    }
+
+    const btn = $("askMicBtn");
+    let askError = false;
+
+    askRecognition = new SpeechRecognition();
+    askRecognition.continuous = false;
+    askRecognition.interimResults = true;
+    askRecognition.lang = $("lang") ? $("lang").value : "en-US";
+
+    askRecognition.onresult = event => {
+        let finalQuestion = "";
+        let interim = "";
+
+        for (let i = 0; i < event.results.length; i++) {
+            const spokenText = event.results[i][0].transcript.trim();
+            if (!spokenText) continue;
+            if (event.results[i].isFinal) {
+                finalQuestion += (finalQuestion ? " " : "") + spokenText;
+            } else {
+                interim += (interim ? " " : "") + spokenText;
+            }
+        }
+
+        $("questionInput").value = [finalQuestion, interim]
+            .filter(Boolean)
+            .join(" ");
+    };
+
+    askRecognition.onerror = event => {
+        askError = true;
+        askListening = false;
+        if (btn) btn.classList.remove("listening");
+        askRecognition = null;
+        if (event.error !== "aborted" && event.error !== "no-speech") {
+            setStatus("Voice question issue: " + event.error, true);
+        }
+    };
+
+    askRecognition.onend = () => {
+        askListening = false;
+        if (btn) btn.classList.remove("listening");
+        askRecognition = null;
+
+        const spoken = $("questionInput").value.trim();
+        if (!askError && spoken) {
+            ask();
+        }
+    };
+
+    try {
+        askRecognition.start();
+        askListening = true;
+        if (btn) btn.classList.add("listening");
+    } catch (error) {
+        askListening = false;
+        askRecognition = null;
+        if (btn) btn.classList.remove("listening");
+        setStatus("Could not start voice input: " + error.message, true);
+    }
+}
+
+function stopAskMic() {
+    askListening = false;
+    const btn = $("askMicBtn");
+    if (btn) btn.classList.remove("listening");
+
+    if (askRecognition) {
+        try {
+            askRecognition.stop();
+        } catch (_) {
+            // Ignore stop errors if recognition already ended.
+        }
+        askRecognition = null;
+    }
+}
+
+function renderAskCitations(citations) {
+    if (!Array.isArray(citations) || citations.length === 0) {
+        return "";
+    }
+
+    const items = citations
+        .slice(0, 3)
+        .map(cite => {
+            if (!cite || typeof cite !== "object") return "";
+            const snippet = String(cite.snippet || "").trim();
+            const hasSec =
+                cite.start_sec !== null &&
+                cite.start_sec !== undefined &&
+                !Number.isNaN(Number(cite.start_sec));
+
+            if (!snippet && !hasSec) return "";
+
+            if (hasSec) {
+                const sec = Math.max(0, Math.round(Number(cite.start_sec)));
+                const encodedSnippet = encodeURIComponent(snippet);
+                return `<div class="cite-item"><button type="button" class="cite-chip" onclick="jumpToSegment(${sec}, decodeURIComponent('${encodedSnippet}'))">[${escapeHTML(formatTime(sec))}]</button><span class="cite-snippet">"${escapeHTML(snippet)}"</span></div>`;
+            }
+
+            return `<div class="cite-item"><span class="cite-snippet">"${escapeHTML(snippet)}"</span></div>`;
+        })
+        .filter(Boolean)
+        .join("");
+
+    return items ? `<div class="citations">${items}</div>` : "";
+}
+
 async function ask() {
     syncTranscriptFromEditor();
 
@@ -677,14 +853,17 @@ async function ask() {
     try {
         const data = await postJSON("/api/ask", {
             transcript: transcript,
-            question: question
+            question: question,
+            segments: segments
         });
 
         $("thinking")?.remove();
 
+        const citationsHTML = renderAskCitations(data.citations);
+
         chat.insertAdjacentHTML(
             "beforeend",
-            `<div class="message">${escapeHTML(data.answer || "No answer returned.")}</div>`
+            `<div class="message"><div>${escapeHTML(data.answer || "No answer returned.")}</div>${citationsHTML}</div>`
         );
 
     } catch (error) {
