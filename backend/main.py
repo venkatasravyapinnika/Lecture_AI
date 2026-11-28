@@ -105,6 +105,7 @@ app.add_middleware(
 
 class NotesRequest(BaseModel):
     transcript: str
+    segments: list | None = None   # [{start_sec, text}] from the frontend
 
 
 class AskRequest(BaseModel):
@@ -181,35 +182,124 @@ def generate_notes(request: NotesRequest):
             detail="Transcript is too short."
         )
 
+    # Build a timestamped transcript block so the model can reference
+    # specific moments. Fall back to plain text when no segments exist.
+    if request.segments:
+        lines = []
+        for seg in request.segments:
+            sec = seg.get("start_sec")
+            label = (
+                f"[{int(sec // 60):02d}:{int(sec % 60):02d}]"
+                if sec is not None
+                else "[--:--]"
+            )
+            lines.append(f"{label} {seg.get('text', '').strip()}")
+        transcript_block = "\n".join(lines)
+    else:
+        transcript_block = request.transcript
+
     prompt = f"""
     You are an AI lecture assistant.
 
-    Create structured study notes from this lecture.
+    Create structured study notes from the lecture transcript below.
 
-    Return valid JSON with exactly these keys:
+    The transcript may include [mm:ss] timestamps at the start of each line.
+    Use those timestamps to fill in the start_sec fields (convert mm:ss to
+    total integer seconds). If no timestamps are present set start_sec to null.
+
+    Return valid JSON with EXACTLY these keys and no others:
 
     {{
         "title": "Lecture title",
-        "summary": "Short summary",
+        "summary": "Short summary (2-4 sentences)",
         "key_concepts": [
-            {{"term": "Concept", "meaning": "Explanation"}}
+            {{
+                "term": "Concept name",
+                "meaning": "Clear explanation",
+                "start_sec": 0
+            }}
         ],
         "notes": [
             {{
                 "heading": "Section heading",
-                "points": ["Point 1", "Point 2"]
+                "points": ["Point 1", "Point 2"],
+                "start_sec": 0
             }}
         ],
         "questions": [
-            {{"q": "Question", "a": "Answer"}}
+            {{
+                "q": "Revision question",
+                "a": "Model answer",
+                "start_sec": 0
+            }}
+        ],
+        "revisit_moments": [
+            {{
+                "start_sec": 0,
+                "reason": "Why this moment is important or potentially confusing"
+            }}
         ]
     }}
 
+    Rules:
+    - keep all existing fields (term, meaning, heading, points, q, a) unchanged
+    - start_sec on key_concepts, notes and questions: the second at which that
+      concept/section/question is first introduced in the lecture
+    - revisit_moments: at most 5 entries, only genuinely important or confusing
+      moments; omit this field entirely rather than padding with trivial entries
+    - all start_sec values must be integers or null, never strings
+
     Lecture transcript:
-    {request.transcript}
+    {transcript_block}
     """
 
-    return generate_json(prompt)
+    # Validate required top-level keys.
+    REQUIRED_KEYS = {
+        "title", "summary", "key_concepts", "notes", "questions"
+    }
+
+    def _call():
+        return client.models.generate_content(
+            model=MODEL,
+            contents=prompt,
+            config={"response_mime_type": "application/json"}
+        )
+
+    def _parse(response):
+        data = json.loads(response.text)
+        missing = REQUIRED_KEYS - set(data.keys())
+        if missing:
+            raise ValueError(f"Missing keys in Gemini response: {missing}")
+        # Ensure revisit_moments is always a list (may be absent).
+        if "revisit_moments" not in data:
+            data["revisit_moments"] = []
+        # Cap at 5 entries.
+        data["revisit_moments"] = data["revisit_moments"][:5]
+        return data
+
+    try:
+        result = _parse(_call())
+        return result
+
+    except (json.JSONDecodeError, ValueError, KeyError) as first_error:
+        # Retry once on malformed output.
+        print(f"Notes generation – first attempt malformed ({first_error}), retrying…")
+        try:
+            result = _parse(_call())
+            return result
+        except Exception as retry_error:
+            print("Notes generation – retry also failed:", retry_error)
+            raise HTTPException(
+                status_code=502,
+                detail="Unable to generate notes from Gemini. Please try again."
+            )
+
+    except Exception as error:
+        print("Gemini error:", error)
+        raise HTTPException(
+            status_code=502,
+            detail="Unable to generate a response from Gemini. Please try again."
+        )
 
 
 # --------------------------------------------------
@@ -444,7 +534,28 @@ async def transcribe_audio(
                 detail="No audio received."
             )
 
-        mime_type = file.content_type or "audio/webm"
+        _MAX_BYTES = 25 * 1024 * 1024  # 25 MB
+        if len(audio_data) > _MAX_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=(
+                    f"Audio file is too large "
+                    f"({len(audio_data) // (1024 * 1024)} MB). "
+                    "Maximum allowed size is 25 MB. "
+                    "Please try a clip of 10 minutes or less."
+                )
+            )
+
+        # Determine MIME type from file extension first, then fall back
+        # to the browser-supplied content-type, then to a safe default.
+        _EXT_MIME = {
+            ".mp3": "audio/mpeg",
+            ".wav": "audio/wav",
+            ".m4a": "audio/mp4",
+            ".webm": "audio/webm",
+        }
+        _ext = Path(file.filename or "").suffix.lower()
+        mime_type = _EXT_MIME.get(_ext) or file.content_type or "audio/webm"
 
         prompt = f"""
         Transcribe this audio accurately.
@@ -483,7 +594,18 @@ async def transcribe_audio(
             }
         )
 
-        result = json.loads(response.text)
+        try:
+            result = json.loads(response.text)
+        except json.JSONDecodeError:
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    "Gemini's response could not be parsed as JSON. "
+                    "The recording is probably too long for a single request — "
+                    "please try a clip of 10 minutes or less."
+                )
+            )
+
         raw_segments = result.get("segments", [])
 
         # Validate and clean each segment.
@@ -515,9 +637,10 @@ async def transcribe_audio(
 
     except Exception as error:
         print("Transcription error:", error)
-
+        error_type = type(error).__name__
+        error_msg = str(error)[:200]
         raise HTTPException(
             status_code=502,
-            detail="Audio transcription failed. Please try again."
+            detail=f"Transcription failed ({error_type}): {error_msg}"
         )
 

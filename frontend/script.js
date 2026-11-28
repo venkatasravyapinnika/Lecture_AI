@@ -66,8 +66,34 @@ function updateTranscript() {
 }
 
 $("transcript").addEventListener("input", () => {
+    const newText = $("transcript").value;
+    const joined = segments.map(s => s.text).join(" ");
+
+    if (newText.trim() === joined.trim()) {
+        // Text matches the existing segments exactly — no rebuild needed.
+        transcript = newText;
+        updateCounts();
+        return;
+    }
+
+    // If the user appended text after all existing segments, preserve their
+    // real timestamps and add one new null-timed segment for the new content.
+    const trimmedJoined = joined.trimEnd();
+    if (
+        segments.length > 0 &&
+        trimmedJoined.length > 0 &&
+        newText.trimEnd().startsWith(trimmedJoined)
+    ) {
+        const extra = newText.slice(trimmedJoined.length).trim();
+        if (extra) {
+            segments.push({ start_sec: null, text: extra });
+        }
+    } else {
+        // User changed or deleted existing content — rebuild all as null-timed.
+        resplitSegments();
+    }
+
     syncTranscriptFromEditor();
-    resplitSegments();
 
     setStatus(
         "Transcript updated. You can generate notes from this text."
@@ -210,6 +236,8 @@ function stopMic() {
 function loadSample() {
     if (listening) stopMic();
 
+    segments = [];
+
     transcript =
         "Today we will learn about photosynthesis. " +
         "Photosynthesis is the process plants use to make food from sunlight. " +
@@ -347,6 +375,19 @@ async function uploadAudio() {
     }
 
     const file = fileInput.files[0];
+
+    const _MAX_UPLOAD = 25 * 1024 * 1024; // 25 MB
+    if (file.size > _MAX_UPLOAD) {
+        setStatus(
+            "File is too large (" +
+            Math.round(file.size / (1024 * 1024)) +
+            " MB). Maximum is 25 MB. Please try a clip of 10 minutes or less.",
+            true
+        );
+        fileInput.value = "";
+        return;
+    }
+
     const btn = $("uploadBtn");
 
     if (btn) { btn.disabled = true; btn.textContent = "Uploading..."; }
@@ -493,7 +534,8 @@ async function makeNotes() {
 
     try {
         const data = await postJSON("/api/notes", {
-            transcript: transcript
+            transcript: transcript,
+            segments: segments.length > 0 ? segments : null
         });
 
         lastNotes = data;
