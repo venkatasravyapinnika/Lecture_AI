@@ -97,6 +97,10 @@ $("transcript").addEventListener("input", () => {
     }
 
     syncTranscriptFromEditor();
+    if (segments.length === 0 && viewMode === "segments") {
+        showTextView();
+    }
+    updateToggleViewBtn();
 
     setStatus(
         "Transcript updated. You can generate notes from this text."
@@ -192,10 +196,11 @@ function toggleMic() {
         listening = true;
 
         $("micBtn").classList.add("recording");
-        $("micBtn").textContent = "■";
+        $("micBtn").setAttribute("aria-label", "Stop microphone");
+        $("micBtn").title = "Stop microphone";
 
         $("recordState").textContent = "● LISTENING";
-        $("recordState").style.color = "var(--danger)";
+        $("recordState").classList.add("recording");
 
         setStatus(
             "Listening... Speak clearly. Click Stop when finished."
@@ -219,12 +224,17 @@ function stopMic() {
     }
 
     $("micBtn").classList.remove("recording");
-    $("micBtn").textContent = "🎙";
+    $("micBtn").setAttribute("aria-label", "Start microphone");
+    $("micBtn").title = "Start microphone";
 
     $("recordState").textContent = "● READY";
-    $("recordState").style.color = "var(--green)";
+    $("recordState").classList.remove("recording");
 
     syncTranscriptFromEditor();
+    if (segments.length === 0 && viewMode === "segments") {
+        showTextView();
+    }
+    updateToggleViewBtn();
 
     setStatus(
         "Recording stopped. You can edit the transcript or generate notes."
@@ -256,6 +266,7 @@ function loadSample() {
         "Factors that affect photosynthesis are light intensity, carbon dioxide level, and temperature.";
 
     updateTranscript();
+    showTextView();
 
     $("transcript").focus();
 
@@ -325,17 +336,164 @@ function resplitSegments() {
         : [{ start_sec: null, text: text }];
 }
 
+function parseStartSec(value) {
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+        return Math.round(value);
+    }
+    return null;
+}
+
+function renderTimeChip(startSec, snippet = "", stopProp = false) {
+    const sec = parseStartSec(startSec);
+    if (sec === null) return "";
+
+    const stop = stopProp ? "event.stopPropagation(); " : "";
+    const snippetArg = snippet
+        ? `, decodeURIComponent('${encodeURIComponent(String(snippet)).replace(/'/g, "%27")}')`
+        : "";
+    const label = formatTime(sec);
+
+    return `<button type="button" class="cite-chip" onclick="${stop}jumpToSegment(${sec}${snippetArg})" title="Jump to ${escapeHTML(label)}">[${escapeHTML(label)}]</button>`;
+}
+
+function buildWholeWordRegex(term) {
+    const escaped = String(term)
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        .replace(/\s+/g, "\\s+");
+    return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "gi");
+}
+
+function getConceptMatchers() {
+    const concepts = Array.isArray(lastNotes?.key_concepts)
+        ? lastNotes.key_concepts
+        : [];
+    const seen = new Set();
+    const terms = [];
+
+    concepts.forEach(item => {
+        const raw = typeof item?.term === "string" ? item.term.trim() : "";
+        if (!raw) return;
+        const key = raw.toLowerCase();
+        if (seen.has(key)) return;
+        seen.add(key);
+        terms.push({ raw, regex: buildWholeWordRegex(raw) });
+    });
+
+    terms.sort((a, b) => b.raw.length - a.raw.length);
+    return terms;
+}
+
+function highlightFirstConcepts(text, remainingTerms) {
+    if (!text || !remainingTerms || remainingTerms.length === 0) {
+        return escapeHTML(text);
+    }
+
+    let result = "";
+    let cursor = 0;
+
+    while (cursor < text.length && remainingTerms.length > 0) {
+        let bestMatch = null;
+        let bestTermIdx = -1;
+
+        for (let i = 0; i < remainingTerms.length; i++) {
+            const entry = remainingTerms[i];
+            entry.regex.lastIndex = cursor;
+            const match = entry.regex.exec(text);
+            if (match) {
+                if (
+                    !bestMatch ||
+                    match.index < bestMatch.index ||
+                    (match.index === bestMatch.index && match[0].length > bestMatch[0].length)
+                ) {
+                    bestMatch = match;
+                    bestTermIdx = i;
+                }
+            }
+        }
+
+        if (!bestMatch) break;
+
+        if (bestMatch.index > cursor) {
+            result += escapeHTML(text.slice(cursor, bestMatch.index));
+        }
+
+        result += `<mark class="concept-highlight">${escapeHTML(bestMatch[0])}</mark>`;
+        cursor = bestMatch.index + bestMatch[0].length;
+        remainingTerms.splice(bestTermIdx, 1);
+    }
+
+    if (cursor < text.length) {
+        result += escapeHTML(text.slice(cursor));
+    }
+
+    return result;
+}
+
+function getRevisitReasonsBySegment() {
+    const map = new Map();
+    const moments = Array.isArray(lastNotes?.revisit_moments)
+        ? lastNotes.revisit_moments
+        : [];
+
+    if (!segments || segments.length === 0 || moments.length === 0) {
+        return map;
+    }
+
+    moments.forEach(moment => {
+        const targetSec = parseStartSec(moment?.start_sec);
+        if (targetSec === null) return;
+
+        let bestIdx = -1;
+        let bestDiff = Infinity;
+
+        segments.forEach((seg, idx) => {
+            const segSec = parseStartSec(seg?.start_sec);
+            if (segSec === null) return;
+            const diff = Math.abs(segSec - targetSec);
+            if (diff < bestDiff) {
+                bestDiff = diff;
+                bestIdx = idx;
+            }
+        });
+
+        if (bestIdx !== -1) {
+            const reason = String(moment?.reason || "Worth revisiting").trim() || "Worth revisiting";
+            const existing = map.get(bestIdx) || [];
+            existing.push(reason);
+            map.set(bestIdx, existing);
+        }
+    });
+
+    return map;
+}
+
 function renderSegmentView() {
     const view = $("segmentView");
     if (!view) return;
     if (!segments || segments.length === 0) {
+        if ($("transcript")?.value.trim()) {
+            showTextView();
+            return;
+        }
         view.textContent =
             "No timestamped segments yet. Use the microphone or upload an audio file.";
         return;
     }
-    view.innerHTML = segments.map((seg, idx) =>
-        `<div class="seg-line" data-index="${idx}" data-start-sec="${seg.start_sec ?? ""}"><span class="seg-time">[${escapeHTML(formatTime(seg.start_sec))}]</span>\u00a0${escapeHTML(seg.text)}</div>`
-    ).join("");
+
+    const remainingTerms = getConceptMatchers();
+    const revisitByIdx = getRevisitReasonsBySegment();
+
+    view.innerHTML = segments.map((seg, idx) => {
+        const reasons = revisitByIdx.get(idx);
+        const reasonText = reasons ? reasons.join(" • ") : "";
+        const flagHTML = reasons
+            ? `<span class="seg-flag" title="${escapeHTML(reasonText)}" aria-label="Worth revisiting: ${escapeHTML(reasonText)}" tabindex="0"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3v18h2v-7h10l-2.5-4L17 6H7V3H5z"/></svg></span>`
+            : "";
+        const textHTML = highlightFirstConcepts(String(seg.text || ""), remainingTerms);
+
+        return `<div class="seg-line${reasons ? " seg-revisit" : ""}" data-index="${idx}" data-start-sec="${escapeHTML(seg.start_sec ?? "")}"><span class="seg-time">[${escapeHTML(formatTime(seg.start_sec))}]</span>${flagHTML}\u00a0${textHTML}</div>`;
+    }).join("");
 }
 
 function jumpToSegment(startSec, snippet = "") {
@@ -387,13 +545,41 @@ function jumpToSegment(startSec, snippet = "") {
     }, 2500);
 }
 
+function updateToggleViewBtn() {
+    const btn = $("toggleViewBtn");
+    if (!btn) return;
+
+    const hasSegments = Array.isArray(segments) && segments.length > 0;
+    const noTimestampsMsg =
+        "No timestamps for this lecture. Record with the mic or upload audio to get them.";
+
+    if (!hasSegments) {
+        btn.disabled = true;
+        btn.classList.add("disabled");
+        btn.title = noTimestampsMsg;
+        btn.setAttribute("aria-label", noTimestampsMsg);
+        btn.textContent = "📋 View timestamps";
+    } else {
+        btn.disabled = false;
+        btn.classList.remove("disabled");
+        btn.removeAttribute("title");
+        btn.removeAttribute("aria-label");
+        btn.textContent = viewMode === "segments"
+            ? "✏️ Edit as text"
+            : "📋 View timestamps";
+    }
+}
+
 function showSegmentView() {
+    if ((!segments || segments.length === 0) && $("transcript")?.value.trim()) {
+        showTextView();
+        return;
+    }
     $("transcript").style.display = "none";
     const view = $("segmentView");
     if (view) view.style.display = "block";
-    const btn = $("toggleViewBtn");
-    if (btn) btn.textContent = "✏️ Edit as text";
     viewMode = "segments";
+    updateToggleViewBtn();
     renderSegmentView();
 }
 
@@ -401,9 +587,8 @@ function showTextView() {
     $("transcript").style.display = "block";
     const view = $("segmentView");
     if (view) view.style.display = "none";
-    const btn = $("toggleViewBtn");
-    if (btn) btn.textContent = "📋 View timestamps";
     viewMode = "text";
+    updateToggleViewBtn();
 }
 
 function toggleView() {
@@ -484,6 +669,8 @@ async function uploadAudio() {
 
         if (segments.length > 0) {
             showSegmentView();
+        } else {
+            showTextView();
         }
 
         setStatus(
@@ -594,6 +781,9 @@ async function makeNotes() {
 
         renderNotes(data);
         renderRevision(data.questions || []);
+        if (viewMode === "segments") {
+            renderSegmentView();
+        }
 
         setStatus(
             "Your notes and practice questions are ready."
@@ -616,37 +806,100 @@ async function makeNotes() {
    DISPLAY AI NOTES
    ========================================== */
 
+function toggleNotesSection(header) {
+    const section = header?.closest(".notes-collapsible");
+    if (!section) return;
+    const isOpen = section.classList.toggle("open");
+    header.setAttribute("aria-expanded", String(isOpen));
+}
+
+function renderCollapsibleSection(title, bodyHTML, options = {}) {
+    const {
+        open = false,
+        count = null,
+        chipHTML = "",
+        extraClass = ""
+    } = options;
+
+    const countHTML = count !== null
+        ? `<span class="notes-count">${Number(count)}</span>`
+        : "";
+
+    return `
+        <div class="notes-collapsible${open ? " open" : ""}${extraClass ? " " + extraClass : ""}">
+            <div class="notes-collapse-header"
+                role="button"
+                tabindex="0"
+                aria-expanded="${open ? "true" : "false"}"
+                onclick="toggleNotesSection(this)"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleNotesSection(this);}">
+                <span class="notes-collapse-title">
+                    <span class="collapse-chevron" aria-hidden="true">▸</span>
+                    <span>${escapeHTML(title)}</span>
+                    ${countHTML}
+                </span>
+                ${chipHTML}
+            </div>
+            <div class="notes-collapse-body">
+                ${bodyHTML}
+            </div>
+        </div>
+    `;
+}
+
 function renderNotes(data) {
+    const concepts = Array.isArray(data.key_concepts) ? data.key_concepts : [];
+    const sections = Array.isArray(data.notes) ? data.notes : [];
+    const revisitMoments = Array.isArray(data.revisit_moments)
+        ? data.revisit_moments.filter(m =>
+            m && (parseStartSec(m.start_sec) !== null || String(m.reason || "").trim())
+        )
+        : [];
+
     let html = `
-        <h3>${escapeHTML(data.title || "Lecture notes")}</h3>
-        <p>${escapeHTML(data.summary || "")}</p>
-        <h3>Key concepts</h3>
-        <div>
+        <div class="notes-overview">
+            <h3 class="notes-main-title">${escapeHTML(data.title || "Lecture notes")}</h3>
+            <p class="notes-summary">${escapeHTML(data.summary || "")}</p>
+        </div>
     `;
 
-    (data.key_concepts || []).forEach(item => {
-        html += `
+    const conceptsHTML = concepts.length > 0
+        ? `<div class="concepts-list">${concepts.map(item => `
             <div class="concept">
-                <b>${escapeHTML(item.term)}</b> —
+                <b>${escapeHTML(item.term)}</b>${renderTimeChip(item.start_sec, item.term)} —
                 ${escapeHTML(item.meaning)}
             </div>
-        `;
+        `).join("")}</div>`
+        : `<div class="revisit-reason">No key concepts extracted.</div>`;
+
+    html += renderCollapsibleSection("Key concepts", conceptsHTML, {
+        open: true,
+        count: concepts.length
     });
 
-    html += "</div>";
-
-    (data.notes || []).forEach(section => {
-        html += `
-            <h3>${escapeHTML(section.heading)}</h3>
-            <ul>
-        `;
-
-        (section.points || []).forEach(point => {
-            html += `<li>${escapeHTML(point)}</li>`;
+    sections.forEach(section => {
+        const points = Array.isArray(section.points) ? section.points : [];
+        const pointsHTML = `<ul>${points.map(point => `<li>${escapeHTML(point)}</li>`).join("")}</ul>`;
+        html += renderCollapsibleSection(section.heading || "Section", pointsHTML, {
+            open: false,
+            chipHTML: renderTimeChip(section.start_sec, "", true)
         });
-
-        html += "</ul>";
     });
+
+    if (revisitMoments.length > 0) {
+        const revisitHTML = `<div class="revisit-list">${revisitMoments.map(moment => `
+            <div class="revisit-item">
+                ${renderTimeChip(moment.start_sec)}
+                <span class="revisit-reason">${escapeHTML(moment.reason || "")}</span>
+            </div>
+        `).join("")}</div>`;
+
+        html += renderCollapsibleSection("Worth revisiting", revisitHTML, {
+            open: false,
+            count: revisitMoments.length,
+            extraClass: "revisit-section"
+        });
+    }
 
     $("notesContent").className = "notes-content";
     $("notesContent").innerHTML = html;
@@ -671,9 +924,11 @@ function renderRevision(questions) {
 
     $("revisionContent").innerHTML = questions.map((item, index) => `
         <div class="question">
-            <b>Q${index + 1}. ${escapeHTML(item.q)}</b>
-            <br>
-            <button type="button" onclick="toggleAnswer(this)">
+            <div class="question-head">
+                <b>Q${index + 1}. ${escapeHTML(item.q)}</b>
+                ${renderTimeChip(item.start_sec)}
+            </div>
+            <button type="button" class="answer-toggle-btn" onclick="toggleAnswer(this)">
                 Show / hide answer
             </button>
             <div class="answer">
@@ -1192,6 +1447,12 @@ navButtons.forEach(button => {
     });
 });
 
+
+/* ==========================================
+   INITIALIZATION
+   ========================================== */
+
+updateToggleViewBtn();
 
 /* ==========================================
    SERVICE WORKER
