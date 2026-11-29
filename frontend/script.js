@@ -1397,6 +1397,7 @@ async function deleteLecture(id) {
 
 document.addEventListener("DOMContentLoaded", () => {
     loadLectures();
+    initGuidedTour();
 });
 
 
@@ -1486,9 +1487,10 @@ function applyTheme(theme) {
         );
     }
 
-    const toggleBtn = $("themeToggle");
-    if (toggleBtn) {
-        const isDark = resolved === "dark";
+    const isDark = resolved === "dark";
+    ["themeToggle", "settingsThemeToggle"].forEach(id => {
+        const toggleBtn = $(id);
+        if (!toggleBtn) return;
         toggleBtn.setAttribute("aria-pressed", String(isDark));
         toggleBtn.setAttribute(
             "aria-label",
@@ -1498,7 +1500,7 @@ function applyTheme(theme) {
             "title",
             isDark ? "Switch to light mode" : "Switch to dark mode"
         );
-    }
+    });
 }
 
 function toggleTheme() {
@@ -1542,6 +1544,413 @@ if (window.matchMedia) {
 
 applyTheme(document.documentElement.getAttribute("data-theme") || getPreferredTheme());
 updateToggleViewBtn();
+
+
+/* ==========================================
+   SETTINGS MODAL
+   ========================================== */
+
+let settingsLastFocused = null;
+
+function getModalFocusable(container) {
+    return Array.from(
+        container.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )
+    ).filter(el => isElementVisible(el));
+}
+
+function handleSettingsKeydown(event) {
+    if (event.key === "Escape") {
+        event.preventDefault();
+        closeSettings();
+        return;
+    }
+
+    if (event.key === "Tab") {
+        const modal = $("settingsModal");
+        if (!modal) return;
+        const focusable = getModalFocusable(modal);
+        if (focusable.length === 0) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+        }
+    }
+}
+
+function openSettings() {
+    const backdrop = $("settingsBackdrop");
+    if (!backdrop) return;
+
+    settingsLastFocused = document.activeElement;
+    backdrop.classList.add("open");
+    backdrop.setAttribute("aria-hidden", "false");
+    document.addEventListener("keydown", handleSettingsKeydown);
+
+    const closeBtn = $("settingsCloseBtn");
+    if (closeBtn) {
+        closeBtn.focus();
+    }
+}
+
+function closeSettings() {
+    const backdrop = $("settingsBackdrop");
+    if (!backdrop || !backdrop.classList.contains("open")) return;
+
+    backdrop.classList.remove("open");
+    backdrop.setAttribute("aria-hidden", "true");
+    document.removeEventListener("keydown", handleSettingsKeydown);
+
+    if (settingsLastFocused && document.contains(settingsLastFocused)) {
+        settingsLastFocused.focus();
+    }
+    settingsLastFocused = null;
+}
+
+function replayTourFromSettings() {
+    closeSettings();
+    startTour();
+}
+
+const settingsBackdropEl = $("settingsBackdrop");
+if (settingsBackdropEl) {
+    settingsBackdropEl.addEventListener("click", event => {
+        if (event.target === settingsBackdropEl) {
+            closeSettings();
+        }
+    });
+}
+
+
+/* ==========================================
+   GUIDED TOUR
+   ========================================== */
+
+const TOUR_STORAGE_KEY = "lecyra-tour-done";
+
+const TOUR_STEPS = [
+    {
+        title: "Welcome to Lecyra AI",
+        body: "Turn any lecture into structured notes, timestamped answers, and practice questions. Take a quick tour of the workspace.",
+        getTarget: () => null
+    },
+    {
+        title: "Capture your lecture",
+        body: "Record live with your microphone, upload an audio file, or insert the demo lecture to try everything right away.",
+        getTarget: () => document.querySelector("#capture .record-card")
+    },
+    {
+        title: "Transcript & timestamp view",
+        body: "Edit, type, or paste your lecture text here. Switch to the timestamp view anytime to jump through spoken segments.",
+        getTarget: () => document.querySelector(".workspace .section-card:first-child")
+    },
+    {
+        title: "Generate study notes",
+        body: "When your transcript is ready, click here to create a structured summary, key concepts, and revision questions.",
+        getTarget: () => $("notesBtn")
+    },
+    {
+        title: "Smart notes",
+        body: "Browse your lecture summary, collapsible sections, and clickable [mm:ss] chips that jump straight to that moment.",
+        getTarget: () => $("notes")
+    },
+    {
+        title: "Ask your lecture",
+        body: "Type a question or use the mic button to dictate. Answers stay grounded in your lecture and cite timestamps.",
+        getTarget: () => $("ask")
+    },
+    {
+        title: "Revision room",
+        body: "Review AI-generated practice questions and reveal answers whenever you are ready to test your understanding.",
+        getTarget: () => $("revise")
+    }
+];
+
+let tourIndex = 0;
+let tourActive = false;
+let tourLastFocused = null;
+let tourRepositionRaf = null;
+let tourScrollTimer = null;
+
+function prefersReducedMotion() {
+    return (
+        window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    );
+}
+
+function isElementVisible(el) {
+    if (!el) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") {
+        return false;
+    }
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+}
+
+function markTourDone() {
+    try {
+        localStorage.setItem(TOUR_STORAGE_KEY, "1");
+    } catch (error) {
+        // Ignore storage errors (e.g. private browsing)
+    }
+}
+
+function isTourDone() {
+    try {
+        return Boolean(localStorage.getItem(TOUR_STORAGE_KEY));
+    } catch (error) {
+        return false;
+    }
+}
+
+function positionTourStep() {
+    if (!tourActive) return;
+
+    const overlay = $("tourOverlay");
+    const spotlight = $("tourSpotlight");
+    const tooltip = $("tourTooltip");
+    if (!overlay || !spotlight || !tooltip) return;
+
+    const step = TOUR_STEPS[tourIndex];
+    const target = step ? step.getTarget() : null;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 16;
+
+    if (!target || !isElementVisible(target)) {
+        overlay.classList.add("is-centered");
+        const tipRect = tooltip.getBoundingClientRect();
+        const left = Math.max(margin, Math.round((vw - tipRect.width) / 2));
+        const top = Math.max(margin, Math.round((vh - tipRect.height) / 2));
+        tooltip.style.left = left + "px";
+        tooltip.style.top = top + "px";
+        return;
+    }
+
+    overlay.classList.remove("is-centered");
+
+    const rect = target.getBoundingClientRect();
+    const pad = 8;
+    const spotTop = Math.max(4, Math.round(rect.top - pad));
+    const spotBottom = Math.min(vh - 4, Math.round(rect.bottom + pad));
+    const spotLeft = Math.max(4, Math.round(rect.left - pad));
+    const spotWidth = Math.max(
+        0,
+        Math.min(vw - spotLeft - 4, Math.round(rect.width + pad * 2))
+    );
+    const spotHeight = Math.max(0, spotBottom - spotTop);
+
+    spotlight.style.top = spotTop + "px";
+    spotlight.style.left = spotLeft + "px";
+    spotlight.style.width = spotWidth + "px";
+    spotlight.style.height = spotHeight + "px";
+
+    const tipRect = tooltip.getBoundingClientRect();
+    const gap = 14;
+    let tipLeft = Math.round(spotLeft + (spotWidth - tipRect.width) / 2);
+    tipLeft = Math.max(margin, Math.min(vw - tipRect.width - margin, tipLeft));
+
+    let tipTop;
+    const spaceBelow = vh - (spotTop + spotHeight + gap + margin);
+    const spaceAbove = spotTop - gap - margin;
+
+    if (spaceBelow >= tipRect.height) {
+        tipTop = spotTop + spotHeight + gap;
+    } else if (spaceAbove >= tipRect.height) {
+        tipTop = spotTop - gap - tipRect.height;
+    } else {
+        tipTop = Math.max(
+            margin,
+            Math.min(vh - tipRect.height - margin, spotTop + spotHeight + gap)
+        );
+    }
+
+    tooltip.style.left = tipLeft + "px";
+    tooltip.style.top = Math.round(tipTop) + "px";
+}
+
+function scheduleTourReposition() {
+    if (!tourActive) return;
+    if (tourRepositionRaf) {
+        cancelAnimationFrame(tourRepositionRaf);
+    }
+    tourRepositionRaf = requestAnimationFrame(() => {
+        tourRepositionRaf = null;
+        positionTourStep();
+    });
+}
+
+function showTourStep(index) {
+    if (index < 0 || index >= TOUR_STEPS.length) return;
+    tourIndex = index;
+
+    const step = TOUR_STEPS[tourIndex];
+    const stepCount = $("tourStepCount");
+    const title = $("tourTitle");
+    const body = $("tourBody");
+    const backBtn = $("tourBackBtn");
+    const nextBtn = $("tourNextBtn");
+
+    if (stepCount) {
+        stepCount.textContent = `Step ${tourIndex + 1} of ${TOUR_STEPS.length}`;
+    }
+    if (title) title.textContent = step.title;
+    if (body) body.textContent = step.body;
+
+    if (backBtn) {
+        backBtn.disabled = tourIndex === 0;
+    }
+
+    const isLast = tourIndex === TOUR_STEPS.length - 1;
+    if (nextBtn) {
+        nextBtn.textContent = isLast ? "Finish" : "Next";
+        nextBtn.setAttribute(
+            "aria-label",
+            isLast ? "Finish guided tour" : "Next step"
+        );
+    }
+
+    const target = step.getTarget();
+    if (target && isElementVisible(target)) {
+        target.scrollIntoView({
+            behavior: prefersReducedMotion() ? "auto" : "smooth",
+            block: "center",
+            inline: "nearest"
+        });
+    }
+
+    positionTourStep();
+    scheduleTourReposition();
+
+    if (tourScrollTimer) {
+        clearTimeout(tourScrollTimer);
+    }
+    if (target && isElementVisible(target) && !prefersReducedMotion()) {
+        window.addEventListener("scrollend", positionTourStep, { once: true });
+        tourScrollTimer = setTimeout(positionTourStep, 450);
+    }
+
+    if (nextBtn) {
+        nextBtn.focus({ preventScroll: true });
+    }
+}
+
+function handleTourKeydown(event) {
+    if (!tourActive) return;
+
+    if (event.key === "Escape") {
+        event.preventDefault();
+        endTour();
+        return;
+    }
+
+    if (event.key === "Tab") {
+        const tooltip = $("tourTooltip");
+        if (!tooltip) return;
+        const focusable = getModalFocusable(tooltip);
+        if (focusable.length === 0) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+        }
+    }
+}
+
+function startTour() {
+    const overlay = $("tourOverlay");
+    if (!overlay) return;
+
+    closeSettings();
+    tourLastFocused = document.activeElement;
+    tourActive = true;
+
+    overlay.classList.add("open");
+    overlay.setAttribute("aria-hidden", "false");
+
+    window.addEventListener("resize", scheduleTourReposition);
+    window.addEventListener("scroll", scheduleTourReposition, true);
+    document.addEventListener("keydown", handleTourKeydown);
+
+    showTourStep(0);
+}
+
+function endTour() {
+    const overlay = $("tourOverlay");
+    if (!overlay || !tourActive) return;
+
+    tourActive = false;
+    markTourDone();
+
+    overlay.classList.remove("open", "is-centered");
+    overlay.setAttribute("aria-hidden", "true");
+
+    window.removeEventListener("resize", scheduleTourReposition);
+    window.removeEventListener("scroll", scheduleTourReposition, true);
+    document.removeEventListener("keydown", handleTourKeydown);
+
+    if (tourRepositionRaf) {
+        cancelAnimationFrame(tourRepositionRaf);
+        tourRepositionRaf = null;
+    }
+    if (tourScrollTimer) {
+        clearTimeout(tourScrollTimer);
+        tourScrollTimer = null;
+    }
+
+    if (tourLastFocused && document.contains(tourLastFocused)) {
+        tourLastFocused.focus({ preventScroll: true });
+    }
+    tourLastFocused = null;
+}
+
+function initGuidedTour() {
+    const skipBtn = $("tourSkipBtn");
+    const backBtn = $("tourBackBtn");
+    const nextBtn = $("tourNextBtn");
+
+    if (skipBtn) {
+        skipBtn.addEventListener("click", endTour);
+    }
+    if (backBtn) {
+        backBtn.addEventListener("click", () => {
+            if (tourIndex > 0) {
+                showTourStep(tourIndex - 1);
+            }
+        });
+    }
+    if (nextBtn) {
+        nextBtn.addEventListener("click", () => {
+            if (tourIndex < TOUR_STEPS.length - 1) {
+                showTourStep(tourIndex + 1);
+            } else {
+                endTour();
+            }
+        });
+    }
+
+    if (!isTourDone()) {
+        requestAnimationFrame(() => {
+            startTour();
+        });
+    }
+}
 
 /* ==========================================
    SERVICE WORKER

@@ -87,14 +87,11 @@
   --sidebar-nav-shadow: 0 6px 16px rgba(75,46,154,.45);
   --sidebar-text: #D6D1F0;
   --sidebar-muted: #BDB6E4;
-  --topbar-bg:
-    radial-gradient(60% 120% at 85% 40%, rgba(200,170,130,.35) 0, transparent 60%),
-    linear-gradient(100deg,#0E0C1F 0,#15132B 45%,#2A2536 75%,#4A4540 100%);
-  --topbar-shadow: 0 14px 30px rgba(20,14,50,.25);
-  --topbar-accent-bg: linear-gradient(160deg,#8A8A96,#2E2D38 70%);
-  --hero-eyebrow: #8E78E8;
-  --hero-title-grad: linear-gradient(90deg,#FFFFFF 0,#FFFFFF 55%,#A388FF 56%,#8B6CF0 100%);
-  --hero-subtitle: #C9C5E0;
+  --topbar-bg: linear-gradient(135deg, var(--surface-header) 0%, var(--soft) 55%, var(--highlight-bg) 100%);
+  --topbar-shadow: 0 12px 28px rgba(75,46,154,.10);
+  --hero-eyebrow: var(--purple);
+  --hero-title-grad: linear-gradient(90deg, var(--text) 0%, var(--text) 62%, var(--purple) 63%, var(--purple-2) 100%);
+  --hero-subtitle: var(--text-secondary);
   --avatar-bg: #1B1646;
   --avatar-border: rgba(255,255,255,.18);
   --toggle-bg: #E9E4F8;
@@ -103,6 +100,7 @@
   --toggle-icon: #2B2260;
   --ask-mic-hover: #EBE4FA;
   --focus-ring: rgba(124,92,224,.12);
+  --tour-dim: rgba(15,12,34,.56);
 }
 
 [data-theme="dark"] {
@@ -161,14 +159,11 @@
   --sidebar-nav-shadow: 0 6px 16px rgba(91,59,176,.45);
   --sidebar-text: #DDD6F8;
   --sidebar-muted: #A99FD6;
-  --topbar-bg:
-    radial-gradient(60% 120% at 85% 40%, rgba(124,92,224,.28) 0, transparent 60%),
-    linear-gradient(100deg,#07050D 0,#110C22 50%,#1B1336 100%);
+  --topbar-bg: linear-gradient(135deg, var(--bg) 0%, #130E26 55%, #231645 100%);
   --topbar-shadow: 0 14px 34px rgba(0,0,0,.65);
-  --topbar-accent-bg: linear-gradient(160deg,#4B2E9A,#1B1336 70%);
-  --hero-eyebrow: #A78BFA;
-  --hero-title-grad: linear-gradient(90deg,#F5F2FF 0,#F5F2FF 55%,#A78BFA 56%,#8B5CF6 100%);
-  --hero-subtitle: #C8C0E6;
+  --hero-eyebrow: var(--purple);
+  --hero-title-grad: linear-gradient(90deg, #F5F2FF 0%, #F5F2FF 62%, #A78BFA 63%, #8B5CF6 100%);
+  --hero-subtitle: var(--text-secondary);
   --avatar-bg: #1A1433;
   --avatar-border: rgba(167,139,250,.3);
   --toggle-bg: #1B1533;
@@ -177,6 +172,7 @@
   --toggle-icon: #F2EEFF;
   --ask-mic-hover: #261E47;
   --focus-ring: rgba(139,92,246,.22);
+  --tour-dim: rgba(4,3,10,.74);
 }
 
 * { box-sizing: border-box; }
@@ -324,40 +320,41 @@ main {
   margin: auto;
 }
 
-/* DARK BANNER */
+/* HERO BANNER */
 
 .topbar {
   position: relative;
-  overflow: hidden;
-  min-height: 170px;
-  padding: 32px 36px;
-  margin: 46px 0 22px;
+  overflow: visible;
+  min-height: 0;
+  padding: 24px 30px;
+  margin: 46px 0 14px;
   border-radius: 22px;
+  border: 1px solid var(--card-border);
   background: var(--topbar-bg);
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr;
   align-items: center;
-  justify-content: space-between;
-  gap: 20px;
+  gap: 24px;
   box-shadow: var(--topbar-shadow);
 }
 
-.topbar-content { position: relative; z-index: 2; max-width: 600px; }
+.topbar-content { position: relative; z-index: 2; max-width: none; }
 
 .eyebrow {
   font-size: 10px;
   color: var(--hero-eyebrow);
   letter-spacing: 1.5px;
   text-transform: uppercase;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 h1 {
   display: inline-block;
   font-family: Georgia, "Times New Roman", serif;
-  font-size: clamp(30px,3.8vw,44px);
+  font-size: clamp(26px, 3vw, 36px);
   font-weight: 700;
   line-height: 1.15;
-  margin: 10px 0 8px;
+  margin: 6px 0 6px;
   letter-spacing: -.5px;
   background: var(--hero-title-grad);
   -webkit-background-clip: text;
@@ -366,7 +363,102 @@ h1 {
   color: transparent;
 }
 
-.subtitle { display: block; color: var(--hero-subtitle); font-size: 14px; line-height: 1.7; }
+.subtitle {
+  display: block;
+  color: var(--hero-subtitle);
+  font-size: 13px;
+  line-height: 1.5;
+  max-width: 680px;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.hero-actions .btn {
+  padding: 10px 16px;
+  font-size: 12px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--text);
+}
+
+.hero-actions .btn:hover {
+  background: var(--soft-hover);
+}
+
+.hero-actions .btn.primary {
+  border: 0;
+  background: var(--primary-grad);
+  color: #FFFFFF;
+}
+
+.hero-actions .btn.primary:hover {
+  background: var(--primary-grad-hover);
+}
+
+.hero-actions .btn.ghost {
+  background: transparent;
+  border: 1px solid var(--chip-border);
+  color: var(--text-secondary);
+}
+
+.hero-actions .btn.ghost:hover {
+  background: var(--soft);
+  color: var(--text);
+  border-color: var(--purple-2);
+}
+
+/* 3-STEP STRIP */
+
+.hero-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.hero-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+}
+
+.hero-step-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--soft);
+  color: var(--purple);
+}
+
+.hero-step-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.hero-step-text {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+.hero-step-text strong {
+  color: var(--text);
+  font-weight: 700;
+  margin-right: 4px;
+}
 
 .profile {
   position: absolute;
@@ -392,45 +484,6 @@ h1 {
   font-weight: 600;
   border: 1px solid var(--avatar-border);
 }
-
-/* DECORATIVE BOOKS */
-
-.book-scene {
-  position: absolute;
-  right: 150px;
-  bottom: 0;
-  height: 110px;
-  width: 230px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 6px;
-  opacity: .55;
-  transform: none;
-  filter: blur(.4px);
-}
-
-.book {
-  position: relative;
-  width: 26px;
-  border-radius: 3px 3px 0 0;
-  box-shadow: none;
-  border: 1px solid rgba(255,255,255,.12);
-}
-
-.book::after {
-  content: "";
-  position: absolute;
-  top: 10px; left: 4px; right: 4px;
-  height: 2px;
-  background: rgba(255,255,255,.3);
-}
-
-.book.one   { height: 70px;  background: #5D564F; transform: none; }
-.book.two   { height: 95px;  background: #8C8378; transform: none; }
-.book.three { height: 60px;  background: #A79C8D; transform: none; }
-.book.four  { height: 105px; background: #3A3550; transform: none; }
-.book.five  { height: 80px;  background: #6B6358; transform: none; }
 
 /* CARDS */
 
@@ -899,7 +952,6 @@ h1 {
 @media(max-width:1050px) {
   .app { grid-template-columns: 150px minmax(0,1fr); }
   .hero { grid-template-columns: 1fr; }
-  .book-scene { right: 35px; }
 }
 
 @media(max-width:900px) {
@@ -910,17 +962,16 @@ h1 {
   .nav { grid-template-columns: repeat(3,1fr); }
   .sidebar-bottom { display: none; }
   main { padding: 18px 16px 30px; }
-  .topbar { margin-top: 40px; }
+  .topbar { margin-top: 40px; grid-template-columns: 1fr; gap: 16px; }
+  .hero-steps { grid-template-columns: 1fr; gap: 8px; }
   .workspace, .bottom-grid { grid-template-columns: 1fr; }
-  .book-scene { right: 25px; opacity: .25; }
 }
 
 @media(max-width:520px) {
   .nav { grid-template-columns: repeat(2,1fr); }
   .nav button { font-size: 11px; padding: 10px 8px; }
   .profile span { display: none; }
-  .topbar { min-height: 170px; padding: 25px 20px; align-items: flex-start; }
-  .book-scene { right: -55px; opacity: .2; }
+  .topbar { padding: 20px; }
   .record-head { position: static; margin-bottom: 12px; }
   .record-head h2 { visibility: visible; }
   .record-center { align-items: flex-start; gap: 14px; }
@@ -998,12 +1049,6 @@ h1 {
 [data-theme="dark"] .theme-icon-moon { opacity: 1; }
 [data-theme="dark"] .theme-thumb { transform: translateX(0); }
 .avatar { width: 38px; height: 38px; background: var(--avatar-bg); border-color: var(--avatar-border); }
-.topbar::after {
-  content: ""; position: absolute; right: 36px; bottom: 0; width: 230px; height: 120px;
-  border-radius: 10px 10px 0 0; transform: skewX(-8deg); opacity: .55; filter: blur(1px);
-  background: var(--topbar-accent-bg); pointer-events: none;
-}
-.book-scene { right: 300px; }
 
 /* capture card */
 .record-head { justify-content: flex-end; }
@@ -1206,6 +1251,257 @@ h1 {
 [data-theme="dark"] #status::before {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239D93C4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E");
 }
+
+/* GUIDED TOUR */
+
+.tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  display: none;
+  background: transparent;
+}
+
+.tour-overlay.open {
+  display: block;
+}
+
+.tour-overlay.open.is-centered {
+  background: var(--tour-dim);
+}
+
+.tour-spotlight {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  border-radius: 16px;
+  box-shadow: 0 0 0 9999px var(--tour-dim), 0 0 0 2px var(--purple-2);
+  transition: top .22s ease, left .22s ease, width .22s ease, height .22s ease;
+}
+
+.tour-overlay.is-centered .tour-spotlight {
+  display: none;
+}
+
+.tour-tooltip {
+  position: fixed;
+  z-index: 10000;
+  width: min(360px, calc(100vw - 32px));
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  padding: 18px 20px;
+  box-shadow: var(--shadow);
+  color: var(--text);
+  transition: top .22s ease, left .22s ease, opacity .18s ease;
+}
+
+.tour-tooltip:focus {
+  outline: none;
+}
+
+.tour-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.tour-step-badge {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .4px;
+  color: var(--purple);
+  background: var(--soft);
+  border: 1px solid var(--concept-border);
+  border-radius: 999px;
+  padding: 3px 9px;
+}
+
+.tour-btn-skip {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.tour-btn-skip:hover {
+  background: var(--soft);
+  color: var(--text);
+}
+
+.tour-btn-skip:focus-visible,
+.tour-actions .btn:focus-visible {
+  outline: 2px solid var(--purple-2);
+  outline-offset: 2px;
+}
+
+.tour-title {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.tour-body {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.tour-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tour-actions .btn {
+  padding: 8px 14px;
+  font-size: 12px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--text);
+}
+
+.tour-actions .btn:hover:not(:disabled) {
+  background: var(--soft-hover);
+}
+
+.tour-actions .btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+.tour-actions .btn.primary {
+  border: 0;
+  background: var(--primary-grad);
+  color: #FFFFFF;
+}
+
+.tour-actions .btn.primary:hover {
+  background: var(--primary-grad-hover);
+}
+
+/* SETTINGS MODAL */
+
+.settings-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: var(--tour-dim);
+}
+
+.settings-backdrop.open {
+  display: flex;
+}
+
+.settings-modal {
+  width: min(440px, 100%);
+  background: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: 18px;
+  padding: 22px 24px;
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.settings-head h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.settings-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.settings-close:hover {
+  background: var(--soft-hover);
+  color: var(--text);
+}
+
+.settings-close:focus-visible {
+  outline: 2px solid var(--purple-2);
+  outline-offset: 2px;
+}
+
+.settings-section {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.settings-label strong {
+  display: block;
+  font-size: 13.5px;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.settings-label span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.settings-about p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-spotlight,
+  .tour-tooltip,
+  .settings-backdrop,
+  .settings-modal {
+    transition: none !important;
+    animation: none !important;
+  }
+}
 </style>
 </head>
 
@@ -1250,7 +1546,7 @@ h1 {
           <span class="ico"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 12h4v8H4zM10 4h4v16h-4zM16 9h4v11h-4z"/></svg></span> Revision Room
         </button>
 
-        <button data-section="settings">
+        <button type="button" data-section="settings" onclick="openSettings()">
           <span class="ico"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg></span> Settings
         </button>
 
@@ -1272,26 +1568,30 @@ h1 {
 
   <main id="home">
 
-    <!-- BOOK-INSPIRED TITLE HEADER -->
+    <!-- HERO BANNER -->
 
     <header class="topbar">
 
       <div class="topbar-content">
-        <div class="eyebrow">YOUR PERSONAL LEARNING SPACE</div>
+        <div class="eyebrow">Decode the lecture</div>
 
-        <h1>Your lecture, understood.</h1>
+        <h1>Listen. Understand. Connect.</h1>
 
         <div class="subtitle">
-          Capture the important ideas. Let AI organize the rest.
+          Record or upload a class. Get notes, key concepts and revision questions, and ask the lecture anything.
         </div>
-      </div>
 
-      <div class="book-scene" aria-hidden="true">
-        <div class="book one"></div>
-        <div class="book two"></div>
-        <div class="book three"></div>
-        <div class="book four"></div>
-        <div class="book five"></div>
+        <div class="hero-actions">
+          <button type="button" class="btn primary" onclick="toggleMic()">
+            Start recording
+          </button>
+          <button type="button" class="btn" onclick="document.getElementById('audioFileInput').click()">
+            Upload audio
+          </button>
+          <button type="button" class="btn ghost" id="takeTourBtn" onclick="startTour()">
+            Take a tour
+          </button>
+        </div>
       </div>
 
       <div class="profile">
@@ -1317,6 +1617,49 @@ h1 {
       </div>
 
     </header>
+
+    <!-- 3-STEP STRIP -->
+
+    <div class="hero-steps" aria-label="How Lecyra works">
+      <div class="hero-step">
+        <span class="hero-step-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="3" width="6" height="11" rx="3"/>
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/>
+          </svg>
+        </span>
+        <div class="hero-step-text">
+          <strong>Capture</strong> Record live or upload audio
+        </div>
+      </div>
+
+      <div class="hero-step">
+        <span class="hero-step-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="8" y1="13" x2="16" y2="13"/>
+            <line x1="8" y1="17" x2="13" y2="17"/>
+          </svg>
+        </span>
+        <div class="hero-step-text">
+          <strong>Understand</strong> Clear notes &amp; key concepts
+        </div>
+      </div>
+
+      <div class="hero-step">
+        <span class="hero-step-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+            <line x1="12" y1="17" x2="12.01" y2="17"/>
+          </svg>
+        </span>
+        <div class="hero-step-text">
+          <strong>Revise</strong> Practice questions &amp; Q&amp;A
+        </div>
+      </div>
+    </div>
 
     <!-- RECORDING AND STATISTICS -->
 
@@ -1591,6 +1934,121 @@ h1 {
 
   </main>
 
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="settings-backdrop" id="settingsBackdrop" aria-hidden="true">
+  <div
+    class="settings-modal"
+    id="settingsModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="settingsTitle">
+    <div class="settings-head">
+      <h2 id="settingsTitle">Settings</h2>
+      <button
+        type="button"
+        class="settings-close"
+        id="settingsCloseBtn"
+        onclick="closeSettings()"
+        aria-label="Close settings">
+        &times;
+      </button>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-row">
+        <div class="settings-label">
+          <strong>Appearance</strong>
+          <span>Switch between light and dark mode</span>
+        </div>
+        <button
+          type="button"
+          class="theme-toggle"
+          id="settingsThemeToggle"
+          onclick="toggleTheme()"
+          aria-label="Switch to dark mode"
+          aria-pressed="false"
+          title="Toggle light/dark mode">
+          <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>
+          </svg>
+          <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <span class="theme-thumb" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-row">
+        <div class="settings-label">
+          <strong>Guided tour</strong>
+          <span>Walk through capture, notes, Q&amp;A, and revision</span>
+        </div>
+        <button
+          type="button"
+          class="btn"
+          id="settingsReplayTourBtn"
+          onclick="replayTourFromSettings()">
+          Replay tour
+        </button>
+      </div>
+    </div>
+
+    <div class="settings-section settings-about">
+      <div class="settings-label">
+        <strong>About</strong>
+      </div>
+      <p>Built with the Gemini API. AI coding assistants used: see project documentation.</p>
+    </div>
+  </div>
+</div>
+
+<!-- GUIDED TOUR -->
+<div class="tour-overlay" id="tourOverlay" aria-hidden="true">
+  <div class="tour-spotlight" id="tourSpotlight" aria-hidden="true"></div>
+  <div
+    class="tour-tooltip"
+    id="tourTooltip"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="tourTitle"
+    aria-describedby="tourBody"
+    tabindex="-1">
+    <div class="tour-header">
+      <span class="tour-step-badge" id="tourStepCount">Step 1 of 7</span>
+      <button
+        type="button"
+        class="tour-btn-skip"
+        id="tourSkipBtn"
+        aria-label="Skip guided tour">
+        Skip
+      </button>
+    </div>
+    <h3 class="tour-title" id="tourTitle"></h3>
+    <p class="tour-body" id="tourBody"></p>
+    <div class="tour-footer">
+      <div class="tour-actions">
+        <button
+          type="button"
+          class="btn"
+          id="tourBackBtn"
+          aria-label="Previous step">
+          Back
+        </button>
+        <button
+          type="button"
+          class="btn primary"
+          id="tourNextBtn"
+          aria-label="Next step">
+          Next
+        </button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script src="script.js"></script>
