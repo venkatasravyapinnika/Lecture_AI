@@ -1,163 +1,75 @@
-# Lecyra AI – AI-Powered Lecture Companion
+# Lecyra AI
 
-## 1. Project Overview
+Lecyra AI is a web-based lecture companion that turns spoken or uploaded lectures into structured study notes, revision questions, and cited Q&A grounded in the lecture transcript.
 
-Lecyra AI is an AI-powered learning assistant designed to help students understand and revise classroom lectures more effectively.
+## Features
 
-It converts lecture transcripts into structured study notes, provides answers to questions based on lecture content, generates revision questions and allows students to save and revisit their lectures.
+- **Capture & Transcription**: Record live via microphone or upload audio files to generate a timestamped transcript.
+- **AI Study Notes**: Generate notes with a summary, key concepts, headed notes, revision questions, and revisit moments.
+- **Detail Levels**: Choose between `brief`, `standard`, and `detailed` note generation.
+- **Cited Q&A**: Ask questions about the lecture by text or voice and get answers with citations to the transcript.
+- **Progress & Control**: Live progress states with cancel support for long-running requests.
+- **Feedback & Onboarding**: Rate or give feedback on AI output, plus an interactive guided tour.
+- **Appearance**: Light and dark mode toggle.
+- **Saved Lectures**: Save, reopen, and manage past lectures in local storage.
 
-## 2. Problem Statement
+## Known Limits
 
-Students often find it difficult to take complete lecture notes, identify important concepts and revise large amounts of classroom content.
+- Audio uploads are limited to **25 MB** or about **10 minutes**.
+- Browser speech recognition can mishear words and produces approximate microphone timestamps.
+- Q&A answers are grounded strictly in the provided lecture text.
 
-Manually organizing lecture information and preparing revision questions can also consume considerable time.
+## Tech Stack
 
-Lecyra AI aims to simplify this process using Artificial Intelligence.
+- **Frontend**: HTML, CSS, JavaScript
+- **Backend**: FastAPI (Python)
+- **Database**: SQLite
+- **AI**: Google Gemini API
 
-## 3. Objectives
+## Run Locally
 
-- Convert spoken lectures into text using speech recognition.
-- Generate structured study notes using AI.
-- Allow students to ask questions about lecture content.
-- Generate revision questions with answers.
-- Store and retrieve previously saved lectures.
-- Provide a simple and user-friendly learning interface.
+### 1. Backend
 
-## 4. Key Features
-
-### 4.1 Lecture Transcription
-Students can capture lecture content through a microphone or manually enter and edit transcripts.
-
-### 4.2 AI-Generated Study Notes
-The application uses Google's Gemini API to generate:
-- Lecture summaries
-- Key concepts
-- Important points
-- Structured study notes
-
-### 4.3 Ask Your Lecture
-Students can ask questions related to their lecture and receive AI-generated explanations based on the provided transcript.
-
-### 4.4 Revision Room
-The system generates practice questions and answers to help students revise lecture topics.
-
-### 4.5 My Lectures
-Students can:
-- Save lectures with titles.
-- View previously saved lectures.
-- Open saved lectures.
-- Retrieve their transcripts and notes.
-- Delete saved lectures.
-
-## 5. Technologies Used
-
-| Technology | Purpose |
-|---|---|
-| HTML | Frontend structure |
-| CSS | User interface and styling |
-| JavaScript | Frontend functionality |
-| Python | Backend development |
-| FastAPI | API development |
-| Google Gemini API | AI-powered processing |
-| SQLite | Lecture storage |
-| Speech Recognition API | Voice transcription |
-
-## 6. System Architecture
-
-```text
-              STUDENT
-                 |
-                 v
-        FRONTEND INTERFACE
-          HTML / CSS / JS
-                 |
-                 v
-          FASTAPI BACKEND
-             /       \
-            /         \
-           v           v
-      GEMINI API     SQLITE
-           |           |
-           v           v
-      AI NOTES       SAVED
-      AI ANSWERS     LECTURES
-      REVISION
-```
-
-## 7. Project Structure
-
-```text
-LectureAI/
-│
-├── frontend/
-│   ├── index.html
-│   └── script.js
-│
-└── backend/
-    ├── main.py
-    ├── .env
-    └── lectures.db
-```
-
-## 8. Installation and Execution
-
-### Step 1: Install dependencies
-
-Open the backend folder in the terminal and activate your Python virtual environment.
-
-Install the required packages:
+Create and activate a Python virtual environment, then install dependencies:
 
 ```bash
-pip install -r requirements.txt
+python -m venv venv
+# Windows
+venv\Scripts\activate
+# macOS/Linux
+source venv/bin/activate
+
+pip install -r backend/requirements.txt
 ```
 
-### Step 2: Configure API key
+Create `backend/.env` with your Gemini API key:
 
-Create a `.env` file inside the backend folder and add your Gemini API key using the environment variable name expected by your backend code.
+```env
+GEMINI_API_KEY=your_api_key_here
+```
 
-Do not upload your API key to GitHub.
-
-### Step 3: Start the backend
+Start the FastAPI server from the `backend` folder:
 
 ```bash
 cd backend
 uvicorn main:app --reload
 ```
 
-Backend URL:
+The backend runs at `http://127.0.0.1:8000` (API docs at `http://127.0.0.1:8000/docs`).
 
-```text
-http://127.0.0.1:8000
+### 2. Frontend
+
+In a separate terminal, serve the `frontend` folder:
+
+```bash
+cd frontend
+python -m http.server 5500
 ```
 
-API documentation:
+Open `http://127.0.0.1:5500` in your browser.
 
-```text
-http://127.0.0.1:8000/docs
-```
+## AI tools used
 
-### Step 4: Run the frontend
-
-Open `frontend/index.html` using the VS Code Live Server extension.
-
-## 9. Expected Outcome
-
-Lecyra AI provides a centralized platform for capturing, organizing, understanding and revising classroom lectures.
-
-It reduces the manual effort involved in preparing study materials and makes lecture revision more convenient.
-
-## 10. Future Enhancements
-
-- PDF upload and summarization.
-- Download study notes as PDF.
-- Student authentication.
-- Flashcard generation.
-- Audio file transcription.
-- Multilingual lecture support.
-- Personalized learning recommendations.
-
-## 11. Conclusion
-
-Lecyra AI demonstrates how Artificial Intelligence can support students in their everyday learning process.
-
-By combining speech recognition, generative AI and database storage, the application transforms lecture content into organized and reusable learning materials.
+- **Gemini API** (in the app)
+- **Claude Sonnet 4.6** (coding assistant in Antigravity)
+- **Gemini 4 Hydrogen** (coding assistant in Antigravity)
