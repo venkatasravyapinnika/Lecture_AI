@@ -887,6 +887,7 @@ function renderNotes(data) {
         <div class="notes-overview">
             <h3 class="notes-main-title">${escapeHTML(data.title || "Lecture notes")}</h3>
             <p class="notes-summary">${escapeHTML(data.summary || "")}</p>
+            ${renderFeedbackBar("summary", data.summary || data.title || "summary")}
         </div>
     `;
 
@@ -961,6 +962,7 @@ function renderRevision(questions) {
             <div class="answer">
                 ${escapeHTML(item.a)}
             </div>
+            ${renderFeedbackBar("revision", `${index}:${item.q || ""}`)}
         </div>
     `).join("");
 }
@@ -1142,10 +1144,12 @@ async function ask() {
         $("thinking")?.remove();
 
         const citationsHTML = renderAskCitations(data.citations);
+        const answerText = data.answer || "No answer returned.";
+        const qaKey = `${question}:${Date.now()}`;
 
         chat.insertAdjacentHTML(
             "beforeend",
-            `<div class="message"><div>${escapeHTML(data.answer || "No answer returned.")}</div>${citationsHTML}</div>`
+            `<div class="message"><div>${escapeHTML(answerText)}</div>${citationsHTML}${renderFeedbackBar("qa", qaKey)}</div>`
         );
 
     } catch (error) {
@@ -1651,6 +1655,14 @@ function openSettings() {
     const backdrop = $("settingsBackdrop");
     if (!backdrop) return;
 
+    const fbStatus = $("settingsFeedbackStatus");
+    if (fbStatus) {
+        const count = loadFeedbackList().length;
+        fbStatus.textContent = count > 0
+            ? `${count} saved feedback ${count === 1 ? "item" : "items"} on this device.`
+            : "No saved feedback yet.";
+    }
+
     settingsLastFocused = document.activeElement;
     backdrop.classList.add("open");
     backdrop.setAttribute("aria-hidden", "false");
@@ -1732,6 +1744,16 @@ const TOUR_STEPS = [
         title: "Revision room",
         body: "Review AI-generated practice questions and reveal answers whenever you are ready to test your understanding.",
         getTarget: () => $("revise")
+    },
+    {
+        title: "What this can get wrong",
+        bullets: [
+            "Transcripts can mishear words, especially names and technical terms.",
+            "Timestamps are approximate.",
+            "Answers come only from the lecture text, and if it is not covered the app says so.",
+            "Check important points against the audio."
+        ],
+        getTarget: () => null
     }
 ];
 
@@ -1866,7 +1888,15 @@ function showTourStep(index) {
         stepCount.textContent = `Step ${tourIndex + 1} of ${TOUR_STEPS.length}`;
     }
     if (title) title.textContent = step.title;
-    if (body) body.textContent = step.body;
+    if (body) {
+        if (Array.isArray(step.bullets)) {
+            body.innerHTML = `<ul class="expectations-list">${step.bullets
+                .map(item => `<li>${escapeHTML(item)}</li>`)
+                .join("")}</ul>`;
+        } else {
+            body.textContent = step.body || "";
+        }
+    }
 
     if (backBtn) {
         backBtn.disabled = tourIndex === 0;
@@ -2010,6 +2040,274 @@ function initGuidedTour() {
         requestAnimationFrame(() => {
             startTour();
         });
+    }
+}
+
+/* ==========================================
+   AI OUTPUT FEEDBACK (LOCAL ONLY)
+   ========================================== */
+
+const FEEDBACK_STORAGE_KEY = "lecyra-feedback";
+const FEEDBACK_REASONS = [
+    "Wrong fact",
+    "Misheard word",
+    "Not in lecture",
+    "Unclear",
+    "Other"
+];
+
+function hashFeedbackKey(value) {
+    let hash = 5381;
+    const str = String(value || "");
+    for (let i = 0; i < str.length; i++) {
+        hash = ((hash << 5) + hash + str.charCodeAt(i)) >>> 0;
+    }
+    return hash.toString(36);
+}
+
+function getCurrentLectureTitle() {
+    const inputTitle = ($("lectureTitle")?.value || "").trim();
+    if (inputTitle) return inputTitle;
+    const notesTitle = (typeof lastNotes === "object" && lastNotes && lastNotes.title)
+        ? String(lastNotes.title).trim()
+        : "";
+    return notesTitle || "Untitled lecture";
+}
+
+function loadFeedbackList() {
+    try {
+        const raw = localStorage.getItem(FEEDBACK_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (error) {
+        return [];
+    }
+}
+
+function saveFeedbackList(list) {
+    try {
+        localStorage.setItem(FEEDBACK_STORAGE_KEY, JSON.stringify(list));
+        return true;
+    } catch (error) {
+        return false;
+    }
+}
+
+function upsertFeedbackItem(item) {
+    const list = loadFeedbackList();
+    const idx = list.findIndex(entry => entry && entry.id === item.id);
+    if (idx >= 0) {
+        list[idx] = item;
+    } else {
+        list.push(item);
+    }
+    saveFeedbackList(list);
+}
+
+function renderFeedbackBar(type, key) {
+    const lectureTitle = getCurrentLectureTitle();
+    const id = `fb_${type}_${hashFeedbackKey(`${type}:${lectureTitle}:${key}`)}`;
+    const existing = loadFeedbackList().find(entry => entry && entry.id === id);
+    const upSelected = existing?.vote === "up";
+    const downSelected = existing?.vote === "down";
+    const existingReason = existing?.reason || "";
+    const existingComment = existing?.comment || "";
+
+    const reasonsHTML = FEEDBACK_REASONS.map(reason => {
+        const isSelected = existingReason === reason;
+        return `<button type="button" class="feedback-reason-btn${isSelected ? " selected" : ""}" data-reason="${escapeHTML(reason)}" aria-pressed="${isSelected}" onclick="selectFeedbackReason(this)">${escapeHTML(reason)}</button>`;
+    }).join("");
+
+    return `
+        <div class="feedback-bar" data-feedback-id="${escapeHTML(id)}" data-feedback-type="${escapeHTML(type)}">
+            <div class="feedback-controls">
+                <button
+                    type="button"
+                    class="feedback-btn${upSelected ? " selected" : ""}"
+                    data-vote="up"
+                    aria-label="Thumbs up"
+                    aria-pressed="${upSelected}"
+                    onclick="handleFeedbackVote(this, 'up')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M7 10v12"/>
+                        <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>
+                    </svg>
+                </button>
+                <button
+                    type="button"
+                    class="feedback-btn${downSelected ? " selected" : ""}"
+                    data-vote="down"
+                    aria-label="Thumbs down"
+                    aria-pressed="${downSelected}"
+                    onclick="handleFeedbackVote(this, 'down')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M17 14V2"/>
+                        <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>
+                    </svg>
+                </button>
+                <span class="feedback-thanks" aria-live="polite"></span>
+            </div>
+            <form class="feedback-form" hidden onsubmit="submitFeedbackForm(event, this)">
+                <div class="feedback-reasons" role="group" aria-label="Reason for thumbs down">
+                    ${reasonsHTML}
+                </div>
+                <div class="feedback-form-row">
+                    <input
+                        type="text"
+                        class="feedback-input"
+                        value="${escapeHTML(existingComment)}"
+                        placeholder="Optional detail (one line)"
+                        aria-label="Optional feedback comment">
+                    <button type="submit" class="feedback-submit">Submit</button>
+                </div>
+            </form>
+        </div>
+    `;
+}
+
+function setFeedbackBarVoteState(bar, vote) {
+    const upBtn = bar.querySelector('.feedback-btn[data-vote="up"]');
+    const downBtn = bar.querySelector('.feedback-btn[data-vote="down"]');
+    if (upBtn) {
+        const active = vote === "up";
+        upBtn.classList.toggle("selected", active);
+        upBtn.setAttribute("aria-pressed", String(active));
+    }
+    if (downBtn) {
+        const active = vote === "down";
+        downBtn.classList.toggle("selected", active);
+        downBtn.setAttribute("aria-pressed", String(active));
+    }
+}
+
+function showFeedbackThanks(bar) {
+    const thanksEl = bar.querySelector(".feedback-thanks");
+    if (!thanksEl) return;
+    thanksEl.textContent = "Thanks";
+}
+
+function handleFeedbackVote(button, vote) {
+    const bar = button?.closest(".feedback-bar");
+    if (!bar) return;
+
+    const id = bar.dataset.feedbackId;
+    const type = bar.dataset.feedbackType;
+    const form = bar.querySelector(".feedback-form");
+
+    if (vote === "up") {
+        if (form) form.hidden = true;
+        upsertFeedbackItem({
+            id,
+            type,
+            vote: "up",
+            reason: "",
+            comment: "",
+            lecture_title: getCurrentLectureTitle(),
+            time: new Date().toISOString()
+        });
+        setFeedbackBarVoteState(bar, "up");
+        showFeedbackThanks(bar);
+        return;
+    }
+
+    if (form) {
+        form.hidden = !form.hidden ? true : false;
+        if (!form.hidden) {
+            const input = form.querySelector(".feedback-input");
+            if (input) input.focus();
+        }
+    }
+}
+
+function selectFeedbackReason(button) {
+    const form = button?.closest(".feedback-form");
+    if (!form) return;
+
+    const wasSelected = button.classList.contains("selected");
+    form.querySelectorAll(".feedback-reason-btn").forEach(btn => {
+        btn.classList.remove("selected");
+        btn.setAttribute("aria-pressed", "false");
+    });
+
+    if (!wasSelected) {
+        button.classList.add("selected");
+        button.setAttribute("aria-pressed", "true");
+    }
+}
+
+function submitFeedbackForm(event, form) {
+    event.preventDefault();
+    const bar = form?.closest(".feedback-bar");
+    if (!bar) return;
+
+    const id = bar.dataset.feedbackId;
+    const type = bar.dataset.feedbackType;
+    const selectedReasonBtn = form.querySelector(".feedback-reason-btn.selected");
+    const reason = selectedReasonBtn ? selectedReasonBtn.dataset.reason || "" : "";
+    const input = form.querySelector(".feedback-input");
+    const comment = input ? input.value.trim() : "";
+
+    upsertFeedbackItem({
+        id,
+        type,
+        vote: "down",
+        reason,
+        comment,
+        lecture_title: getCurrentLectureTitle(),
+        time: new Date().toISOString()
+    });
+
+    form.hidden = true;
+    setFeedbackBarVoteState(bar, "down");
+    showFeedbackThanks(bar);
+}
+
+function downloadFeedback() {
+    const items = loadFeedbackList();
+    const json = JSON.stringify(items, null, 2);
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "lecyra-feedback.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+
+    const status = $("settingsFeedbackStatus");
+    if (status) {
+        status.textContent = `Downloaded ${items.length} feedback ${items.length === 1 ? "item" : "items"}.`;
+    }
+}
+
+function clearFeedback() {
+    try {
+        localStorage.removeItem(FEEDBACK_STORAGE_KEY);
+    } catch (error) {
+        // Ignore storage errors (e.g. private browsing)
+    }
+
+    document.querySelectorAll(".feedback-bar").forEach(bar => {
+        setFeedbackBarVoteState(bar, null);
+        const thanksEl = bar.querySelector(".feedback-thanks");
+        if (thanksEl) thanksEl.textContent = "";
+        const form = bar.querySelector(".feedback-form");
+        if (form) {
+            form.hidden = true;
+            form.querySelectorAll(".feedback-reason-btn").forEach(btn => {
+                btn.classList.remove("selected");
+                btn.setAttribute("aria-pressed", "false");
+            });
+            const input = form.querySelector(".feedback-input");
+            if (input) input.value = "";
+        }
+    });
+
+    const status = $("settingsFeedbackStatus");
+    if (status) {
+        status.textContent = "Feedback cleared from this device.";
     }
 }
 

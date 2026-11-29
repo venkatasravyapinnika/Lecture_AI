@@ -1403,7 +1403,9 @@ h1 {
 }
 
 .settings-modal {
-  width: min(440px, 100%);
+  width: min(460px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: 18px;
@@ -1481,6 +1483,194 @@ h1 {
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--text-secondary);
+}
+
+.settings-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.settings-feedback-status {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  min-height: 16px;
+}
+
+.expectations-panel {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.expectations-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.expectations-list li + li {
+  margin-top: 5px;
+}
+
+.tour-body .expectations-list {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+/* FEEDBACK WIDGET */
+.feedback-bar {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feedback-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.feedback-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--muted);
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.feedback-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.feedback-btn:hover {
+  background: var(--soft);
+  color: var(--text);
+  border-color: var(--purple-2);
+}
+
+.feedback-btn:focus-visible,
+.feedback-reason-btn:focus-visible,
+.feedback-input:focus-visible,
+.feedback-submit:focus-visible {
+  outline: 2px solid var(--purple-2);
+  outline-offset: 2px;
+}
+
+.feedback-btn.selected[data-vote="up"] {
+  background: var(--live-bg);
+  color: var(--live-color);
+  border-color: var(--live-color);
+}
+
+.feedback-btn.selected[data-vote="down"] {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.feedback-thanks {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-left: 2px;
+}
+
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.feedback-form[hidden] {
+  display: none;
+}
+
+.feedback-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.feedback-reason-btn {
+  border: 1px solid var(--chip-border);
+  background: var(--chip-bg);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.feedback-reason-btn:hover {
+  background: var(--soft);
+  border-color: var(--purple-2);
+}
+
+.feedback-reason-btn.selected {
+  background: var(--chip-hover-bg);
+  color: var(--chip-hover-text);
+  border-color: var(--chip-hover-bg);
+}
+
+.feedback-form-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.feedback-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 12px;
+  font-family: inherit;
+}
+
+.feedback-input::placeholder {
+  color: var(--placeholder-text);
+}
+
+.feedback-submit {
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 0;
+  background: var(--primary-grad);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.feedback-submit:hover {
+  background: var(--primary-grad-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1985,6 +2175,44 @@ h1 {
           onclick="replayTourFromSettings()">
           Replay tour
         </button>
+      </div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">
+        <strong>Feedback</strong>
+        <span>Saved only on this device and never sent to any server</span>
+      </div>
+      <div class="settings-btn-group">
+        <button
+          type="button"
+          class="btn"
+          id="downloadFeedbackBtn"
+          onclick="downloadFeedback()">
+          Download feedback (JSON)
+        </button>
+        <button
+          type="button"
+          class="btn danger"
+          id="clearFeedbackBtn"
+          onclick="clearFeedback()">
+          Clear feedback
+        </button>
+      </div>
+      <div class="settings-feedback-status" id="settingsFeedbackStatus" aria-live="polite"></div>
+    </div>
+
+    <div class="settings-section">
+      <div class="settings-label">
+        <strong>What this can get wrong</strong>
+      </div>
+      <div class="expectations-panel">
+        <ul class="expectations-list">
+          <li>Transcripts can mishear words, especially names and technical terms.</li>
+          <li>Timestamps are approximate.</li>
+          <li>Answers come only from the lecture text, and if it is not covered the app says so.</li>
+          <li>Check important points against the audio.</li>
+        </ul>
       </div>
     </div>
 
