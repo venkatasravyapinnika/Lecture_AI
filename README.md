@@ -1,8 +1,8 @@
-# LectureAI – AI-Powered Lecture Companion
+# Lecyra AI – AI-Powered Lecture Companion
 
 ## 1. Project Overview
 
-LectureAI is an AI-powered learning assistant designed to help students understand and revise classroom lectures more effectively.
+Lecyra AI is an AI-powered learning assistant designed to help students understand and revise classroom lectures more effectively.
 
 It converts lecture transcripts into structured study notes, provides answers to questions based on lecture content, generates revision questions and allows students to save and revisit their lectures.
 
@@ -12,7 +12,7 @@ Students often find it difficult to take complete lecture notes, identify import
 
 Manually organizing lecture information and preparing revision questions can also consume considerable time.
 
-LectureAI aims to simplify this process using Artificial Intelligence.
+Lecyra AI aims to simplify this process using Artificial Intelligence.
 
 ## 3. Objectives
 
@@ -142,7 +142,7 @@ Open `frontend/index.html` using the VS Code Live Server extension.
 
 ## 9. Expected Outcome
 
-LectureAI provides a centralized platform for capturing, organizing, understanding and revising classroom lectures.
+Lecyra AI provides a centralized platform for capturing, organizing, understanding and revising classroom lectures.
 
 It reduces the manual effort involved in preparing study materials and makes lecture revision more convenient.
 
@@ -158,6 +158,6 @@ It reduces the manual effort involved in preparing study materials and makes lec
 
 ## 11. Conclusion
 
-LectureAI demonstrates how Artificial Intelligence can support students in their everyday learning process.
+Lecyra AI demonstrates how Artificial Intelligence can support students in their everyday learning process.
 
 By combining speech recognition, generative AI and database storage, the application transforms lecture content into organized and reusable learning materials.

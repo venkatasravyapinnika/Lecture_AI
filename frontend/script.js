@@ -1,6 +1,6 @@
 
 /* ==========================================
-   LECTUREAI - FRONTEND JAVASCRIPT
+   LECYRA AI - FRONTEND JAVASCRIPT
    NO LOGIN / NO AUTHENTICATION
    ========================================== */
 
@@ -1449,9 +1449,98 @@ navButtons.forEach(button => {
 
 
 /* ==========================================
+   THEME TOGGLE
+   ========================================== */
+
+const THEME_STORAGE_KEY = "lecyra-theme";
+
+function getPreferredTheme() {
+    try {
+        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        if (saved === "light" || saved === "dark") {
+            return saved;
+        }
+    } catch (error) {
+        // Ignore storage errors (e.g. private browsing)
+    }
+
+    if (
+        window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches
+    ) {
+        return "dark";
+    }
+
+    return "light";
+}
+
+function applyTheme(theme) {
+    const resolved = theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", resolved);
+
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+        themeMeta.setAttribute(
+            "content",
+            resolved === "dark" ? "#08070D" : "#1B1748"
+        );
+    }
+
+    const toggleBtn = $("themeToggle");
+    if (toggleBtn) {
+        const isDark = resolved === "dark";
+        toggleBtn.setAttribute("aria-pressed", String(isDark));
+        toggleBtn.setAttribute(
+            "aria-label",
+            isDark ? "Switch to light mode" : "Switch to dark mode"
+        );
+        toggleBtn.setAttribute(
+            "title",
+            isDark ? "Switch to light mode" : "Switch to dark mode"
+        );
+    }
+}
+
+function toggleTheme() {
+    const current =
+        document.documentElement.getAttribute("data-theme") ||
+        getPreferredTheme();
+    const nextTheme = current === "dark" ? "light" : "dark";
+    applyTheme(nextTheme);
+
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    } catch (error) {
+        // Ignore storage errors
+    }
+}
+
+if (window.matchMedia) {
+    const colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleSystemThemeChange = (event) => {
+        try {
+            if (localStorage.getItem(THEME_STORAGE_KEY)) {
+                return;
+            }
+        } catch (error) {
+            // Ignore storage errors
+        }
+        applyTheme(event.matches ? "dark" : "light");
+    };
+
+    if (colorSchemeQuery.addEventListener) {
+        colorSchemeQuery.addEventListener("change", handleSystemThemeChange);
+    } else if (colorSchemeQuery.addListener) {
+        colorSchemeQuery.addListener(handleSystemThemeChange);
+    }
+}
+
+
+/* ==========================================
    INITIALIZATION
    ========================================== */
 
+applyTheme(document.documentElement.getAttribute("data-theme") || getPreferredTheme());
 updateToggleViewBtn();
 
 /* ==========================================
@@ -1462,7 +1551,7 @@ if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
         navigator.serviceWorker.register("./sw.js")
             .then(() => {
-                console.log("LectureAI service worker registered");
+                console.log("Lecyra AI service worker registered");
             })
             .catch(error => {
                 console.error(

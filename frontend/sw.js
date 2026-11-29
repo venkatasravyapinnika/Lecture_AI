@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "lectureai-v1";
+const CACHE_NAME = "lecyra-ai-v2";
 
 const FILES_TO_CACHE = [
     "./",
