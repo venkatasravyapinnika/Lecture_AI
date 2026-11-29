@@ -1,7 +1,7 @@
 
 {
-  "name": "LectureAI - AI Lecture Companion",
-  "short_name": "LectureAI",
+  "name": "Lecyra AI - AI Lecture Companion",
+  "short_name": "Lecyra AI",
   "description": "Your personal AI-powered lecture companion.",
   "start_url": "./",
   "scope": "./",

@@ -1,11 +1,12 @@
 
-const CACHE_NAME = "lectureai-v1";
+const CACHE_NAME = "lecyra-ai-v3";
 
 const FILES_TO_CACHE = [
     "./",
     "./index.html",
     "./script.js",
-    "./manifest.json"
+    "./manifest.json",
+    "./logo.svg"
 ];
 
 self.addEventListener("install", (event) => {
