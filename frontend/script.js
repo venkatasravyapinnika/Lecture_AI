@@ -10,9 +10,11 @@ let askRecognition = null;
 let askListening = false;
 let askHighlightTimer = null;
 let transcript = "";
+let interimTranscript = "";
 let lastNotes = null;
 let segments = [];
 let recordingStartTime = null;
+let phraseStartTime = null;
 let viewMode = "text";
 
 const API_URL = ["localhost", "127.0.0.1"].includes(location.hostname)
@@ -48,6 +50,10 @@ function escapeHTML(value) {
 }
 
 function syncTranscriptFromEditor() {
+    if (listening && interimTranscript) {
+        updateCounts();
+        return;
+    }
     transcript = $("transcript").value;
     updateCounts();
 }
@@ -141,6 +147,8 @@ function toggleMic() {
         return;
     }
 
+    interimTranscript = "";
+    phraseStartTime = null;
     syncTranscriptFromEditor();
 
     recognition = new SpeechRecognition();
@@ -150,28 +158,37 @@ function toggleMic() {
     recognition.lang = $("lang").value;
 
     recognition.onresult = event => {
-        let interim = "";
+        interimTranscript = "";
 
         for (let i = event.resultIndex; i < event.results.length; i++) {
             const spokenText =
                 event.results[i][0].transcript.trim();
 
-            if (event.results[i].isFinal && spokenText) {
-                const start_sec = recordingStartTime != null
-                    ? Math.round((Date.now() - recordingStartTime) / 1000)
-                    : null;
-                segments.push({ start_sec, text: spokenText });
-                transcript += (transcript ? " " : "") + spokenText;
-            } else {
-                interim += spokenText;
+            if (event.results[i].isFinal) {
+                if (spokenText) {
+                    const phraseTime = phraseStartTime ?? Date.now();
+                    const start_sec = recordingStartTime != null
+                        ? Math.round((phraseTime - recordingStartTime) / 1000)
+                        : null;
+                    segments.push({ start_sec, text: spokenText });
+                    transcript += (transcript ? " " : "") + spokenText;
+                }
+                phraseStartTime = null;
+                interimTranscript = "";
+            } else if (spokenText) {
+                if (phraseStartTime === null) {
+                    phraseStartTime = Date.now();
+                }
+                interimTranscript += (interimTranscript ? " " : "") + spokenText;
             }
         }
 
-        updateTranscript();
-
-        if (interim) {
+        if (interimTranscript) {
             $("transcript").value =
-                transcript + (transcript ? " " : "") + interim;
+                transcript + (transcript ? " " : "") + interimTranscript;
+            updateCounts();
+        } else {
+            updateTranscript();
         }
     };
 
@@ -181,6 +198,9 @@ function toggleMic() {
 
     recognition.onend = () => {
         if (listening && recognition) {
+            interimTranscript = "";
+            phraseStartTime = null;
+            updateTranscript();
             try {
                 recognition.start();
             } catch (error) {
@@ -218,10 +238,15 @@ function stopMic() {
     listening = false;
 
     if (recognition) {
+        recognition.onresult = null;
+        recognition.onerror = null;
         recognition.onend = null;
         recognition.stop();
         recognition = null;
     }
+
+    interimTranscript = "";
+    phraseStartTime = null;
 
     $("micBtn").classList.remove("recording");
     $("micBtn").setAttribute("aria-label", "Start microphone");
@@ -230,7 +255,7 @@ function stopMic() {
     $("recordState").textContent = "● READY";
     $("recordState").classList.remove("recording");
 
-    syncTranscriptFromEditor();
+    updateTranscript();
     if (segments.length === 0 && viewMode === "segments") {
         showTextView();
     }
@@ -284,9 +309,11 @@ function clearAll() {
     if (listening) stopMic();
 
     transcript = "";
+    interimTranscript = "";
     lastNotes = null;
     segments = [];
     recordingStartTime = null;
+    phraseStartTime = null;
 
     showTextView();
     updateTranscript();
@@ -1415,36 +1442,70 @@ const navSections = [
     "library"
 ];
 
+let isScrollSpyPaused = false;
+let scrollSpyResumeTimer = null;
+
+function setActiveNavSection(sectionId) {
+    navButtons.forEach(button => {
+        button.classList.toggle("active", button.dataset.section === sectionId);
+    });
+}
+
+function resumeScrollSpy() {
+    isScrollSpyPaused = false;
+    if (scrollSpyResumeTimer !== null) {
+        clearTimeout(scrollSpyResumeTimer);
+        scrollSpyResumeTimer = null;
+    }
+    window.removeEventListener("scrollend", resumeScrollSpy);
+}
+
+function pauseScrollSpy() {
+    resumeScrollSpy();
+    isScrollSpyPaused = true;
+    window.addEventListener("scrollend", resumeScrollSpy, { once: true });
+    scrollSpyResumeTimer = setTimeout(resumeScrollSpy, 700);
+}
+
 function updateActiveNavigation() {
+    if (isScrollSpyPaused) return;
+
+    const scrollTop = window.scrollY || document.documentElement.scrollTop;
+    const isAtBottom =
+        scrollTop > 0 &&
+        scrollTop + window.innerHeight >=
+            document.documentElement.scrollHeight - 8;
+
     let currentSection = "home";
 
-    navSections.forEach(sectionId => {
-        const section = document.getElementById(sectionId);
+    if (isAtBottom) {
+        currentSection = "library";
+    } else {
+        navSections.forEach(sectionId => {
+            const section = document.getElementById(sectionId);
 
-        if (section) {
-            const position = section.getBoundingClientRect().top;
+            if (section) {
+                const position = section.getBoundingClientRect().top;
 
-            if (position <= 180) {
-                currentSection = sectionId;
+                if (position <= 180) {
+                    currentSection = sectionId;
+                }
             }
-        }
-    });
+        });
+    }
 
-    navButtons.forEach(button => {
-        button.classList.remove("active");
-
-        if (button.dataset.section === currentSection) {
-            button.classList.add("active");
-        }
-    });
+    setActiveNavSection(currentSection);
 }
 
 window.addEventListener("scroll", updateActiveNavigation);
 
 navButtons.forEach(button => {
     button.addEventListener("click", () => {
-        navButtons.forEach(btn => btn.classList.remove("active"));
-        button.classList.add("active");
+        const sectionId = button.dataset.section;
+        if (!sectionId || sectionId === "settings") return;
+
+        setActiveNavSection(sectionId);
+        pauseScrollSpy();
     });
 });
 
