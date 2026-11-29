@@ -6,6 +6,7 @@
 <title>Lecyra AI — AI Lecture Companion</title>
 
 <link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="logo.svg">
 <meta name="theme-color" content="#1B1748">
 
 <script>
@@ -223,14 +224,7 @@ button { cursor: pointer; }
 .brand-mark {
   width: 90px;
   height: 90px;
-  border-radius: 24px;
-  background: radial-gradient(circle at 50% 40%,#2B2166,#15112F);
-  border: 1px solid rgba(255,255,255,.12);
-  box-shadow: 0 0 25px rgba(168,110,255,.35), inset 0 0 18px rgba(124,92,224,.22);
-  display: grid;
-  place-items: center;
-  font-size: 44px;
-  color: white;
+  display: block;
 }
 
 .brand strong {
@@ -958,7 +952,7 @@ h1 {
   .app { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; min-height: auto; padding: 16px; gap: 16px; }
   .brand { flex-direction: row; text-align: left; }
-  .brand-mark { width: 52px; height: 52px; border-radius: 16px; font-size: 26px; }
+  .brand-mark { width: 52px; height: 52px; }
   .nav { grid-template-columns: repeat(3,1fr); }
   .sidebar-bottom { display: none; }
   main { padding: 18px 16px 30px; }
@@ -991,10 +985,6 @@ h1 {
   pointer-events: none; z-index: 0;
 }
 .sidebar-bottom { display: none; }
-.brand-mark {
-  font-size: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none' stroke='url(%23g)' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23A78BFA'/%3E%3Cstop offset='1' stop-color='%2360B4FF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M32 10c-4-4-12-1-12 5-5 1-6 8-2 11-2 5 3 9 8 8 2 3 5 3 6 0 5 1 10-3 8-8 4-3 3-10-2-11 0-6-8-9-12-5zM32 10v26'/%3E%3Cpath d='M7 44c6 0 10 2 14 6l9 5M57 44c-6 0-10 2-14 6l-9 5M10 39c4 0 8 1 12 4M54 39c-4 0-8 1-12 4'/%3E%3C/svg%3E") center/60px no-repeat, radial-gradient(circle at 50% 40%,#2B2166,#15112F);
-}
 .brand small { font-size: 0; }
 .brand small::before { content: "Your Personal Study Space"; font-size: 11px; color: var(--sidebar-muted); }
 
@@ -1514,7 +1504,7 @@ h1 {
   <aside class="sidebar">
 
     <div class="brand">
-      <div class="brand-mark">📚</div>
+      <img class="brand-mark" src="logo.svg" alt="Lecyra AI logo">
       <div>
         <strong>Lecyra AI</strong>
         <small>YOUR PERSONAL STUDY SPACE</small>
