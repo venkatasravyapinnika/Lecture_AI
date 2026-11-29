@@ -72,13 +72,6 @@ function setDetailLevel(level) {
     });
 }
 
-function updateRegenerateButton(visible) {
-    const regenBtn = $("regenerateNotesBtn");
-    if (regenBtn) {
-        regenBtn.hidden = !visible;
-    }
-}
-
 setDetailLevel(noteDetailLevel);
 
 let activeRequestController = null;
@@ -441,7 +434,6 @@ function clearAll() {
 
     $("questionInput").value = "";
     $("lectureTitle").value = "";
-    updateRegenerateButton(false);
 
     setStatus(
         "Session cleared. You can now add a new lecture."
@@ -916,7 +908,6 @@ async function makeNotes() {
     }
 
     const button = $("notesBtn");
-    const regenBtn = $("regenerateNotesBtn");
     if (activeRequestController || (button && button.disabled)) return;
 
     const resetButtons = () => {
@@ -924,19 +915,11 @@ async function makeNotes() {
             button.disabled = false;
             button.textContent = "✦ Generate study notes";
         }
-        if (regenBtn) {
-            regenBtn.disabled = false;
-            regenBtn.textContent = "Regenerate";
-        }
     };
 
     if (button) {
         button.disabled = true;
         button.textContent = "Generating...";
-    }
-    if (regenBtn) {
-        regenBtn.disabled = true;
-        regenBtn.textContent = "Regenerating...";
     }
 
     const controller = startRequestProgress("Generating notes", resetButtons);
@@ -1080,7 +1063,6 @@ function renderNotes(data) {
 
     $("notesContent").className = "notes-content";
     $("notesContent").innerHTML = html;
-    updateRegenerateButton(true);
 }
 
 
@@ -1543,7 +1525,6 @@ async function openLecture(id) {
             renderRevision(lastNotes.questions || []);
 
         } else {
-            updateRegenerateButton(false);
             $("notesContent").className = "note-placeholder";
 
             $("notesContent").innerHTML = `
