@@ -106,6 +106,7 @@ app.add_middleware(
 class NotesRequest(BaseModel):
     transcript: str
     segments: list | None = None   # [{start_sec, text}] from the frontend
+    detail: str | None = "standard"
 
 
 class AskRequest(BaseModel):
@@ -215,6 +216,35 @@ def generate_notes(request: NotesRequest):
         request.transcript, request.segments
     )
 
+    detail = (request.detail or "standard").strip().lower()
+    if detail not in {"brief", "standard", "detailed"}:
+        detail = "standard"
+
+    if detail == "brief":
+        summary_desc = "Concise 2-sentence summary"
+        detail_rules = """
+    - summary: exactly 2 sentences
+    - key_concepts: at most 4 entries
+    - notes: at most 3 sections, with at most 3 points per section
+    - questions: 5 revision questions
+    - revisit_moments: at most 2 entries"""
+        max_revisit = 2
+    elif detail == "detailed":
+        summary_desc = "Thorough summary (4 to 6 sentences)"
+        detail_rules = """
+    - summary: 4 to 6 sentences
+    - key_concepts: up to 10 entries
+    - notes: include more note sections with fuller, detailed points
+    - questions: 10 revision questions
+    - revisit_moments: up to 5 entries"""
+        max_revisit = 5
+    else:
+        summary_desc = "Short summary (2-4 sentences)"
+        detail_rules = """
+    - revisit_moments: at most 5 entries, only genuinely important or confusing
+      moments; omit this field entirely rather than padding with trivial entries"""
+        max_revisit = 5
+
     prompt = f"""
     You are an AI lecture assistant.
 
@@ -228,7 +258,7 @@ def generate_notes(request: NotesRequest):
 
     {{
         "title": "Lecture title",
-        "summary": "Short summary (2-4 sentences)",
+        "summary": "{summary_desc}",
         "key_concepts": [
             {{
                 "term": "Concept name",
@@ -261,9 +291,7 @@ def generate_notes(request: NotesRequest):
     Rules:
     - keep all existing fields (term, meaning, heading, points, q, a) unchanged
     - start_sec on key_concepts, notes and questions: the second at which that
-      concept/section/question is first introduced in the lecture
-    - revisit_moments: at most 5 entries, only genuinely important or confusing
-      moments; omit this field entirely rather than padding with trivial entries
+      concept/section/question is first introduced in the lecture{detail_rules}
     - all start_sec values must be integers or null, never strings
 
     Lecture transcript:
@@ -290,8 +318,19 @@ def generate_notes(request: NotesRequest):
         # Ensure revisit_moments is always a list (may be absent).
         if "revisit_moments" not in data:
             data["revisit_moments"] = []
-        # Cap at 5 entries.
-        data["revisit_moments"] = data["revisit_moments"][:5]
+        # Enforce detail-level bounds.
+        if detail == "brief":
+            data["key_concepts"] = (data.get("key_concepts") or [])[:4]
+            data["notes"] = [
+                {**sec, "points": (sec.get("points") or [])[:3]}
+                for sec in (data.get("notes") or [])[:3]
+                if isinstance(sec, dict)
+            ]
+            data["questions"] = (data.get("questions") or [])[:5]
+        elif detail == "detailed":
+            data["key_concepts"] = (data.get("key_concepts") or [])[:10]
+            data["questions"] = (data.get("questions") or [])[:10]
+        data["revisit_moments"] = data["revisit_moments"][:max_revisit]
         return data
 
     try:

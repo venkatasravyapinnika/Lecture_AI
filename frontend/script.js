@@ -32,11 +32,119 @@ function $(id) {
    ========================================== */
 
 function setStatus(message, isError = false) {
-    $("status").textContent = message;
+    const textEl = $("statusText");
+    if (textEl) {
+        textEl.textContent = message;
+    } else {
+        $("status").textContent = message;
+    }
 
     $("status").style.color = isError
         ? "var(--danger)"
         : "var(--muted)";
+}
+
+const DETAIL_STORAGE_KEY = "lecyra-detail-level";
+let noteDetailLevel = "standard";
+try {
+    const savedDetail = sessionStorage.getItem(DETAIL_STORAGE_KEY);
+    if (savedDetail === "brief" || savedDetail === "standard" || savedDetail === "detailed") {
+        noteDetailLevel = savedDetail;
+    }
+} catch (_) {
+    // Ignore sessionStorage errors.
+}
+
+function setDetailLevel(level) {
+    if (level !== "brief" && level !== "standard" && level !== "detailed") {
+        level = "standard";
+    }
+    noteDetailLevel = level;
+    try {
+        sessionStorage.setItem(DETAIL_STORAGE_KEY, level);
+    } catch (_) {
+        // Ignore sessionStorage errors.
+    }
+    document.querySelectorAll(".detail-btn").forEach(btn => {
+        const active = btn.dataset.detail === level;
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", String(active));
+    });
+}
+
+function updateRegenerateButton(visible) {
+    const regenBtn = $("regenerateNotesBtn");
+    if (regenBtn) {
+        regenBtn.hidden = !visible;
+    }
+}
+
+setDetailLevel(noteDetailLevel);
+
+let activeRequestController = null;
+let activeRequestTimer = null;
+let activeRequestStage = "";
+let activeRequestStartedAt = 0;
+let activeRequestCleanup = null;
+
+function renderActiveProgress() {
+    const elapsed = Math.floor((Date.now() - activeRequestStartedAt) / 1000);
+    let text = `${activeRequestStage} (${elapsed}s)`;
+    if (elapsed > 8) {
+        text += " The server may be waking up, please wait.";
+    }
+    setStatus(text);
+}
+
+function startRequestProgress(stageText, onCancelCleanup = null) {
+    stopRequestProgress();
+    const controller = new AbortController();
+    activeRequestController = controller;
+    activeRequestStage = stageText;
+    activeRequestStartedAt = Date.now();
+    activeRequestCleanup = onCancelCleanup;
+
+    const cancelBtn = $("statusCancelBtn");
+    if (cancelBtn) {
+        cancelBtn.hidden = false;
+    }
+
+    renderActiveProgress();
+    activeRequestTimer = setInterval(renderActiveProgress, 1000);
+    return controller;
+}
+
+function updateRequestStage(stageText) {
+    if (!activeRequestController) return;
+    activeRequestStage = stageText;
+    renderActiveProgress();
+}
+
+function stopRequestProgress() {
+    if (activeRequestTimer) {
+        clearInterval(activeRequestTimer);
+        activeRequestTimer = null;
+    }
+    const cancelBtn = $("statusCancelBtn");
+    if (cancelBtn) {
+        cancelBtn.hidden = true;
+    }
+    activeRequestController = null;
+    activeRequestCleanup = null;
+}
+
+function cancelActiveRequest() {
+    if (!activeRequestController) return;
+    const controller = activeRequestController;
+    const cleanup = activeRequestCleanup;
+
+    // Cancelling only stops the browser waiting; the server may still finish.
+    stopRequestProgress();
+    controller.abort();
+    if (typeof cleanup === "function") {
+        cleanup();
+    }
+    setStatus("");
 }
 
 function escapeHTML(value) {
@@ -333,6 +441,7 @@ function clearAll() {
 
     $("questionInput").value = "";
     $("lectureTitle").value = "";
+    updateRegenerateButton(false);
 
     setStatus(
         "Session cleared. You can now add a new lecture."
@@ -653,9 +762,19 @@ async function uploadAudio() {
     }
 
     const btn = $("uploadBtn");
+    if (activeRequestController || (btn && btn.disabled)) return;
 
     if (btn) { btn.disabled = true; btn.textContent = "Uploading..."; }
-    setStatus("Uploading and transcribing audio — this may take a moment...");
+
+    let stageTimer = null;
+    const controller = startRequestProgress("Uploading audio", () => {
+        if (stageTimer) clearTimeout(stageTimer);
+        if (btn) { btn.disabled = false; btn.textContent = "📎 Upload audio"; }
+        fileInput.value = "";
+    });
+    stageTimer = setTimeout(() => {
+        updateRequestStage("Transcribing. This can take up to a minute for longer clips.");
+    }, 2000);
 
     try {
         const formData = new FormData();
@@ -666,9 +785,11 @@ async function uploadAudio() {
         try {
             response = await fetch(API_URL + "/transcribe", {
                 method: "POST",
-                body: formData
+                body: formData,
+                signal: controller.signal
             });
-        } catch {
+        } catch (err) {
+            if (err && err.name === "AbortError") throw err;
             throw new Error(
                 "Cannot connect to the backend. Please check whether the server is running."
             );
@@ -700,6 +821,7 @@ async function uploadAudio() {
             showTextView();
         }
 
+        stopRequestProgress();
         setStatus(
             "Audio transcribed: " + segments.length +
             (segments.length === 1 ? " segment." : " segments.")
@@ -708,8 +830,12 @@ async function uploadAudio() {
         fileInput.value = "";
 
     } catch (error) {
+        if (error && error.name === "AbortError") return;
+        stopRequestProgress();
         setStatus("Upload failed: " + error.message, true);
     } finally {
+        if (stageTimer) clearTimeout(stageTimer);
+        stopRequestProgress();
         if (btn) { btn.disabled = false; btn.textContent = "📎 Upload audio"; }
     }
 }
@@ -730,7 +856,8 @@ async function requestJSON(path, options = {}) {
             }
         });
 
-    } catch {
+    } catch (error) {
+        if (error && error.name === "AbortError") throw error;
         throw new Error(
             "Cannot connect to the backend. Please check whether the server is running."
         );
@@ -760,11 +887,13 @@ async function requestJSON(path, options = {}) {
     return data;
 }
 
-function postJSON(path, body) {
+function postJSON(path, body, options = {}) {
     return requestJSON(path, {
+        ...options,
         method: "POST",
         headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            ...(options.headers || {})
         },
         body: JSON.stringify(body)
     });
@@ -787,22 +916,37 @@ async function makeNotes() {
     }
 
     const button = $("notesBtn");
+    const regenBtn = $("regenerateNotesBtn");
+    if (activeRequestController || (button && button.disabled)) return;
 
-    button.disabled = true;
-    button.textContent = "Generating...";
+    const resetButtons = () => {
+        if (button) {
+            button.disabled = false;
+            button.textContent = "✦ Generate study notes";
+        }
+        if (regenBtn) {
+            regenBtn.disabled = false;
+            regenBtn.textContent = "Regenerate";
+        }
+    };
 
-    $("notesContent").className = "note-placeholder";
+    if (button) {
+        button.disabled = true;
+        button.textContent = "Generating...";
+    }
+    if (regenBtn) {
+        regenBtn.disabled = true;
+        regenBtn.textContent = "Regenerating...";
+    }
 
-    $("notesContent").textContent =
-        "Gemini is organizing your lecture into study materials...";
-
-    setStatus("Sending transcript to Gemini...");
+    const controller = startRequestProgress("Generating notes", resetButtons);
 
     try {
         const data = await postJSON("/api/notes", {
             transcript: transcript,
-            segments: segments.length > 0 ? segments : null
-        });
+            segments: segments.length > 0 ? segments : null,
+            detail: noteDetailLevel
+        }, { signal: controller.signal });
 
         lastNotes = data;
 
@@ -812,19 +956,24 @@ async function makeNotes() {
             renderSegmentView();
         }
 
+        stopRequestProgress();
         setStatus(
             "Your notes and practice questions are ready."
         );
 
     } catch (error) {
-        $("notesContent").textContent =
-            "Could not generate notes: " + error.message;
-
+        if (error && error.name === "AbortError") return;
+        stopRequestProgress();
+        if (!lastNotes) {
+            $("notesContent").className = "note-placeholder";
+            $("notesContent").textContent =
+                "Could not generate notes: " + error.message;
+        }
         setStatus(error.message, true);
 
     } finally {
-        button.disabled = false;
-        button.textContent = "✦ Generate study notes";
+        stopRequestProgress();
+        resetButtons();
     }
 }
 
@@ -931,6 +1080,7 @@ function renderNotes(data) {
 
     $("notesContent").className = "notes-content";
     $("notesContent").innerHTML = html;
+    updateRegenerateButton(true);
 }
 
 
@@ -1118,6 +1268,28 @@ async function ask() {
         return;
     }
 
+    const askBtn = $("askBtn");
+    const askMicBtn = $("askMicBtn");
+    if (activeRequestController || (askBtn && askBtn.disabled)) return;
+
+    const resetAskButtons = () => {
+        if (askBtn) {
+            askBtn.disabled = false;
+            askBtn.textContent = "Ask";
+        }
+        if (askMicBtn) {
+            askMicBtn.disabled = false;
+        }
+    };
+
+    if (askBtn) {
+        askBtn.disabled = true;
+        askBtn.textContent = "Asking...";
+    }
+    if (askMicBtn) {
+        askMicBtn.disabled = true;
+    }
+
     const chat = $("chat");
 
     chat.insertAdjacentHTML(
@@ -1134,14 +1306,21 @@ async function ask() {
 
     chat.scrollTop = chat.scrollHeight;
 
+    const controller = startRequestProgress("Thinking", () => {
+        $("thinking")?.remove();
+        resetAskButtons();
+    });
+
     try {
         const data = await postJSON("/api/ask", {
             transcript: transcript,
             question: question,
             segments: segments
-        });
+        }, { signal: controller.signal });
 
         $("thinking")?.remove();
+        stopRequestProgress();
+        setStatus("");
 
         const citationsHTML = renderAskCitations(data.citations);
         const answerText = data.answer || "No answer returned.";
@@ -1154,11 +1333,17 @@ async function ask() {
 
     } catch (error) {
         $("thinking")?.remove();
+        if (error && error.name === "AbortError") return;
+        stopRequestProgress();
+        setStatus(error.message, true);
 
         chat.insertAdjacentHTML(
             "beforeend",
             `<div class="message">Sorry, I couldn't get an answer: ${escapeHTML(error.message)}</div>`
         );
+    } finally {
+        stopRequestProgress();
+        resetAskButtons();
     }
 
     chat.scrollTop = chat.scrollHeight;
@@ -1358,6 +1543,7 @@ async function openLecture(id) {
             renderRevision(lastNotes.questions || []);
 
         } else {
+            updateRegenerateButton(false);
             $("notesContent").className = "note-placeholder";
 
             $("notesContent").innerHTML = `
