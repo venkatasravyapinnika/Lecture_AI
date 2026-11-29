@@ -19,9 +19,7 @@ let viewMode = "text";
 
 const API_URL = ["localhost", "127.0.0.1"].includes(location.hostname)
     ? "http://127.0.0.1:8000"
-    : "https://lecture-ai-0n8q.onrender.com";
-
-
+    : "https://lecture-ai-backend-c3hs.onrender.com";
 function $(id) {
     return document.getElementById(id);
 }
